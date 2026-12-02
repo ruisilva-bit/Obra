@@ -1,0 +1,52 @@
+<div class="detail-grid">
+  <section class="panel" aria-labelledby="details-title">
+    <h2 id="details-title">Dados do empreiteiro</h2>
+    {% if conflict %}<div class="notice error" role="alert"><strong>A ficha mudou noutra sessão.</strong> O rascunho continua no formulário. Reveja os valores guardados antes de reaplicar.</div>{% endif %}
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% if form.errors %}<p class="notice error" role="alert">Corrija os campos assinalados.</p>{% endif %}
+    {% if duplicates %}
+      <div class="notice error" role="alert"><strong>Possível duplicado.</strong> Já existe uma ficha com este NIF ou link Racius. Abra a ficha existente ou corrija os campos abaixo.
+        <ul>{% for match in duplicates %}<li><a href="{% url 'detail' match.pk %}">{{ match.name }}</a></li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    <form method="post" data-edit class="details-form" action="{% if contractor %}{% url 'detail' contractor.pk %}{% else %}{% url 'create' %}{% endif %}">
+      {% csrf_token %}{{ form.version }}{{ form.version.errors }}
+      {% for field in form.visible_fields %}
+        {% if field.name != 'labels' and field.name != 'label_name' and field.name != 'label_color' %}
+          <div class="field field-{{ field.name }}">
+            {{ field.label_tag }}{{ field }}{{ field.errors }}
+            {% if field.name == 'phone' and contractor.tel_uri %}<a class="field-link" href="{{ contractor.tel_uri }}">Ligar para {{ contractor.phone }}</a>{% endif %}
+            {% if field.name == 'email' and contractor.mailto_uri %}<a class="field-link" href="{{ contractor.mailto_uri }}">Escrever para {{ contractor.email }}</a>{% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+      {% if contractor %}
+        <fieldset class="labels-field">
+          <legend>Labels</legend>
+          <p class="muted">Selecione as labels desta ficha. Desmarcar uma label não a apaga.</p>
+          <div class="label-options" id="{{ form.labels.auto_id }}">
+            {% for option in form.labels %}{{ option }}{% empty %}<p class="muted">Ainda não há labels.</p>{% endfor %}
+          </div>
+          {{ form.labels.errors }}
+          <div class="label-create">
+            {{ form.label_name.label_tag }}{{ form.label_name }}{{ form.label_name.errors }}
+            <fieldset>
+              <legend>{{ form.label_color.label }}</legend>
+              <div class="label-options">{% for option in form.label_color %}<label class="label-chip" data-label-color="{{ option.data.value }}" for="{{ option.id_for_label }}">{{ option.tag }}{{ option.choice_label }}</label>{% endfor %}</div>
+              {{ form.label_color.errors }}
+            </fieldset>
+          </div>
+        </fieldset>
+      {% endif %}
+      <div class="actions"><button class="primary">{% if conflict %}Reaplicar rascunho{% elif contractor or preview %}Guardar{% else %}Criar empreiteiro{% endif %}</button><a {% if ticket %}data-ticket-reset{% endif %} href="{% if contractor %}{% url 'detail' contractor.pk %}{% else %}{% url 'board' %}{% endif %}">{% if conflict %}Descartar rascunho{% elif not ticket %}Cancelar{% else %}Descartar alterações{% endif %}</a></div>
+    </form>
+  </section>
+  {% if contractor %}<div>
+    {% if conflict %}<section class="panel current"><h2>Valores guardados</h2><dl>{% for label,value in current_values %}<dt>{{ label }}</dt><dd>{{ value|default_if_none:'—' }}</dd>{% endfor %}</dl></section>{% endif %}
+    <section class="panel" id="historico" data-timeline aria-labelledby="history-title"><h2 id="history-title">Histórico</h2>
+    {% if comment_error %}<p class="notice error" role="alert">{{ comment_error }}</p>{% endif %}
+    <form method="post" action="{% url 'comment' contractor.pk %}#historico" data-comment>{% csrf_token %}{{ comment_form.text.label_tag }}{{ comment_form.text }}{{ comment_form.text.errors }}<button>Adicionar comentário</button></form>
+    {% if timeline %}<ol class="timeline">{% for entry in timeline %}<li><time datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:'d/m/Y · H:i:s' }}</time>{% if entry.text %}<strong>Comentário</strong><p>{{ entry.text }}</p>{% else %}<strong>{{ entry.label }}</strong><p>De {{ entry.before }} para {{ entry.after }}</p>{% endif %}</li>{% endfor %}</ol>{% else %}<p class="muted">Ainda não há comentários nem alterações.</p>{% endif %}
+    </section>
+  </div>{% endif %}
+</div>

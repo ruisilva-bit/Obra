@@ -6,7 +6,7 @@
 <form method="get" data-compare>
   {% for pk in hidden_selection %}<input type="hidden" name="selected" value="{{ pk }}">{% endfor %}
   <div class="toolbar">
-    <label>Pesquisar <input type="search" name="q" value="{{ query }}" placeholder="Nome, contacto ou telefone"></label>
+    <label>Pesquisar <input type="search" name="q" value="{{ query }}" placeholder="Nome, contacto, telefone"></label>
     <label><span id="status-filter-label">Estado</span> <select name="status" aria-labelledby="status-filter-label"><option value="active" {% if status == 'active' %}selected{% endif %}>Sem descartados</option><option value="all" {% if status == 'all' %}selected{% endif %}>Todos os estados</option>{% for code,label in statuses %}<option value="{{ code }}" {% if code == status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label><span id="price-sort-label">Preço</span> <select name="order" aria-labelledby="price-sort-label"><option value="asc">Menor primeiro</option><option value="desc" {% if order == 'desc' %}selected{% endif %}>Maior primeiro</option></select></label>
     <label class="check"><input type="checkbox" name="only" value="1" {% if only %}checked{% endif %}> Só selecionados</label>

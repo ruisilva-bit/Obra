@@ -1,29 +1,30 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="page-head"><div><h1>Empreiteiros</h1><p>Acompanhe contactos e pedidos de orçamento.</p></div><a class="button primary" href="{% url 'create' %}">Novo empreiteiro</a></div>
-<form class="toolbar" method="get"><label>Pesquisar <input type="search" name="q" value="{{ query }}" placeholder="Nome, contacto ou telefone"></label><button>Pesquisar</button>{% if query %}<a href="{% url 'board' %}">Limpar</a>{% endif %}</form>
+<form class="toolbar" method="get"><label>Pesquisar <input type="search" name="q" value="{{ query }}" placeholder="Nome, contacto, telefone"></label><button>Pesquisar</button>{% if query %}<a href="{% url 'board' %}">Limpar</a>{% endif %}</form>
 <div data-feedback class="feedback" role="status" aria-live="polite"></div>
+<p class="drag-help" id="drag-help">Use o puxador para arrastar. Com teclado: Espaço para pegar, setas para escolher a coluna e Espaço para largar.</p>
 <div class="board" data-board>
 {% for column in columns %}
 <section class="lane" data-lane="{{ column.code }}" aria-labelledby="lane-{{ column.code }}">
-  <h2 id="lane-{{ column.code }}"><span class="dot" aria-hidden="true"></span>{{ column.label }} <span class="count">{{ column.rows|length }}</span></h2>
+  <h2 id="lane-{{ column.code }}"><span class="dot" aria-hidden="true"></span><span data-lane-name>{{ column.label }}</span> <span class="count">{{ column.rows|length }}</span></h2>
   <div class="cards">
     {% for row in column.rows %}
-    <article class="card" draggable="true" data-card>
-      <div class="card-head"><h3><a href="{% url 'detail' row.pk %}">{{ row.name }}</a></h3><svg class="grip" data-grip title="Arrastar cartão" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><circle cx="5" cy="4" r="1"/><circle cx="11" cy="4" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="11" cy="8" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="11" cy="12" r="1"/></svg></div>
-      {% if row.contact or row.phone %}<p>{{ row.contact }}{% if row.contact and row.phone %} · {% endif %}{{ row.phone }}</p>{% endif %}
-      <p class="amount">{{ row.price_label }}</p>
-      {% if row.follow_label %}<p class="follow {{ row.follow_tone }}">Voltar a contactar · {{ row.follow_label }}</p>{% endif %}
-      <form class="move" data-move method="post" action="{% url 'move' row.pk %}">
-        {% csrf_token %}<input type="hidden" name="version" value="{{ row.version }}">
-        <label><span class="sr-only">Estado de {{ row.name }}</span><select name="status">{% for code, label in statuses %}<option value="{{ code }}" {% if code == row.status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        <button type="submit">Mover</button>
-      </form>
-    </article>
+    {% include "card.html" %}
     {% endfor %}
   </div>
   <p class="lane-empty" {% if column.rows %}hidden{% endif %}>{% if query %}Sem correspondências{% else %}Sem empreiteiros{% endif %}</p>
 </section>
 {% endfor %}
 </div>
+<dialog class="ticket" data-ticket aria-labelledby="ticket-title">
+  <header class="ticket-header">
+    <div><h2 id="ticket-title" data-ticket-title>Ficha do empreiteiro</h2><p data-ticket-summary></p></div>
+    <button type="button" data-ticket-close autofocus>Fechar ficha</button>
+  </header>
+  <div class="ticket-scroll" data-ticket-scroll>
+    <p data-ticket-feedback role="status" class="feedback"></p>
+    <div data-ticket-content></div>
+  </div>
+</dialog>
 {% endblock %}

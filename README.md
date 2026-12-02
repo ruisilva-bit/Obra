@@ -32,8 +32,8 @@ Faça `git fetch origin` e reveja o novo SHA e os scripts antes da atualização
 
 ## Utilizar
 
-- **Quadro:** pesquise empreiteiros. Arraste pelo puxador ou escolha o estado e prima **Mover**.
-- **Ficha:** edite os dados e guarde. Use formato `1.234,56` para preços; deixe em branco quando ainda não existe orçamento. `0,00 €` é um valor conhecido.
+- **Quadro:** pesquise empreiteiros. Arraste pelo puxador com rato ou toque. No teclado, use Espaço, setas e Espaço; Escape cancela.
+- **Ficha:** abra o cartão, edite os dados e guarde. Use formato `1.234,56` para preços; deixe em branco quando ainda não existe orçamento. `0,00 €` é um valor conhecido.
 - **Comparar:** selecione linhas e use **Só selecionados** com **Aplicar**. A vista cruza a seleção com os filtros. Não edita a ficha nem escolhe vencedores.
 
 ## Desenvolvimento

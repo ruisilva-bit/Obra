@@ -1,0 +1,13 @@
+<article class="card" data-card="{{ row.pk }}" data-status="{{ row.status }}">
+  <div class="card-head"><h3><a data-open-ticket href="{% url 'detail' row.pk %}">{{ row.name }}</a></h3><button type="button" class="grip" data-grip aria-label="Arrastar cartão: {{ row.name }}" aria-describedby="drag-help"><svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><circle cx="5" cy="4" r="1"/><circle cx="11" cy="4" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="11" cy="8" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="11" cy="12" r="1"/></svg></button></div>
+  {% with labels=row.labels.all %}{% if labels %}
+    <ul class="card-labels" aria-label="Labels">{% for label in labels %}<li class="label-chip" data-label-color="{{ label.color }}">{{ label.name }}</li>{% endfor %}</ul>
+  {% endif %}{% endwith %}
+  {% if row.contact or row.phone %}<p>{{ row.contact }}{% if row.contact and row.phone %} · {% endif %}{% if row.tel_uri %}<a href="{{ row.tel_uri }}">{{ row.phone }}</a>{% else %}{{ row.phone }}{% endif %}</p>{% endif %}
+  {% if row.email %}<p>{% if row.mailto_uri %}<a href="{{ row.mailto_uri }}">{{ row.email }}</a>{% else %}{{ row.email }}{% endif %}</p>{% endif %}
+  <p class="amount">{{ row.price_label }}</p>
+  {% if row.follow_label %}<p class="follow {{ row.follow_tone }}">Voltar a contactar · {{ row.follow_label }}</p>{% endif %}
+  <form hidden data-move method="post" action="{% url 'move' row.pk %}">
+    {% csrf_token %}<input type="hidden" name="version" value="{{ row.version }}">
+  </form>
+</article>
