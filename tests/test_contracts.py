@@ -85,7 +85,8 @@ def test_detail_preserves_draft_on_conflict(client):
     assert Contractor.objects.get().name == "Guardado"
     assert list(
         ChangeEvent.objects.order_by("id").values_list("kind", "previous", "current")
-    ) == [("status", "to_contact", "quote_received"), ("price", None, 0)]
+    ) == [("price", None, 0)]
+    assert Contractor.objects.get().status == Status.TO_CONTACT
 
 
 def test_event_failure_rolls_back_transaction():

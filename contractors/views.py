@@ -7,6 +7,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import (
     require_http_methods,
@@ -14,9 +15,25 @@ from django.views.decorators.http import (
     require_safe,
 )
 
-from .forms import CommentForm, ContractorForm, MoveForm, price_input
+from .forms import (
+    CommentForm,
+    ContractorEditForm,
+    ContractorForm,
+    MoveForm,
+    RaciusForm,
+    price_input,
+)
 from .models import Contractor, Status
-from .services import Conflict, append_comment, update_contractor
+from .racius import RaciusError, fetch_company
+from .services import (
+    Conflict,
+    DuplicateContractor,
+    DuplicateLabel,
+    append_comment,
+    create_contractor,
+    matching_contractors,
+    update_contractor,
+)
 
 CONFLICT_MESSAGE = "Outra sessão alterou este empreiteiro. Atualize o quadro antes de tentar novamente."
 BUSY_MESSAGE = "A base de dados está ocupada. Tente novamente daqui a instantes."
@@ -24,6 +41,11 @@ BUSY_MESSAGE = "A base de dados está ocupada. Tente novamente daqui a instantes
 
 def price_label(cents):
     return "Sem orçamento" if cents is None else f"{price_input(cents)} €"
+
+
+def card_summary(row, today):
+    row.price_label = price_label(row.price_cents)
+    row.follow_label, row.follow_tone = follow_up_label(row.follow_up_on, today)
 
 
 def follow_up_label(day, today):
@@ -80,9 +102,10 @@ def board(request):
     query = request.GET.get("q", "").strip()[:180]
     buckets = {code: [] for code in Status.values}
     today = timezone.localdate()
-    for row in search(Contractor.objects.all(), query).order_by("name", "id"):
-        row.price_label = price_label(row.price_cents)
-        row.follow_label, row.follow_tone = follow_up_label(row.follow_up_on, today)
+    for row in search(Contractor.objects.prefetch_related("labels"), query).order_by(
+        "name", "id"
+    ):
+        card_summary(row, today)
         buckets[row.status].append(row)
     columns = [
         {"code": code, "label": label, "rows": buckets[code]}
@@ -91,7 +114,7 @@ def board(request):
     return render(
         request,
         "board.html",
-        {"columns": columns, "statuses": Status.choices, "query": query},
+        {"columns": columns, "query": query},
     )
 
 
@@ -103,16 +126,69 @@ def create(request):
         request.POST if request.method == "POST" else None, creating=True
     )
     if request.method == "POST" and form.is_valid():
-        row = Contractor.objects.create(**form.cleaned_data)
+        try:
+            row = create_contractor(form.cleaned_data)
+        except DuplicateContractor as duplicate:
+            return render_create(
+                request, form, status=422, duplicates=duplicate.matches
+            )
+        except OperationalError as error:
+            if not db_busy(error):
+                raise
+            return render_create(request, form, status=503, error=BUSY_MESSAGE)
         return redirect("detail", pk=row.pk)
-    return render(
-        request, "detail.html", {"form": form}, status=422 if form.is_bound else 200
+    return render_create(request, form, status=422 if form.is_bound else 200)
+
+
+def render_create(request, form, *, status=200, **extra):
+    context = {"form": form, "racius_form": RaciusForm(), **extra}
+    return render(request, "detail.html", context, status=status)
+
+
+IMPORT_FIELDS = {
+    "name": "nome",
+    "nif": "NIF",
+    "address": "morada",
+    "locality": "localidade",
+    "phone": "telefone",
+    "email": "email",
+}
+
+
+@require_POST
+@never_cache
+def import_racius(request):
+    racius_form = RaciusForm(request.POST)
+    if not racius_form.is_valid():
+        return render_create(
+            request, ContractorForm(creating=True), status=422, racius_form=racius_form
+        )
+    source = racius_form.cleaned_data["url"]
+    try:
+        values = fetch_company(source)
+    except RaciusError as error:
+        return render_create(
+            request,
+            ContractorForm(creating=True, initial={"source_url": source}),
+            status=502,
+            racius_form=racius_form,
+            racius_error=str(error),
+            duplicates=matching_contractors({"source_url": source}),
+        )
+    return render_create(
+        request,
+        ContractorForm(creating=True, initial=values),
+        racius_form=racius_form,
+        preview=True,
+        missing=[label for field, label in IMPORT_FIELDS.items() if not values[field]],
+        duplicates=matching_contractors(values),
     )
 
 
 def initials(row):
     values = {name: getattr(row, name) for name in ContractorForm.base_fields}
     values["price_cents"] = price_input(row.price_cents)
+    values["labels"] = [label.pk for label in row.labels.all()]
     return values
 
 
@@ -139,37 +215,61 @@ def timeline(row):
 
 
 def render_detail(request, row, form=None, *, status=200, **extra):
-    row.price_label = price_label(row.price_cents)
+    card_summary(row, timezone.localdate())
     context = {
         "contractor": row,
-        "form": form if form is not None else ContractorForm(initial=initials(row)),
+        "form": form if form is not None else ContractorEditForm(initial=initials(row)),
         "comment_form": CommentForm(),
         "timeline": timeline(row),
         **extra,
     }
-    return render(request, "detail.html", context, status=status)
+    template = "ticket.html" if wants_ticket(request) else "detail.html"
+    response = render(request, template, context, status=status)
+    patch_vary_headers(response, ["X-Obra-Ticket"])
+    return response
+
+
+def wants_ticket(request):
+    return request.headers.get("X-Obra-Ticket") == "1"
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
 @never_cache
 @writing
 def detail(request, pk):
-    row = get_object_or_404(Contractor, pk=pk)
+    row = get_object_or_404(Contractor.objects.prefetch_related("labels"), pk=pk)
     if request.method != "POST":
         return render_detail(request, row)
-    form = ContractorForm(request.POST)
+    form = ContractorEditForm(request.POST)
     if not form.is_valid():
         return render_detail(request, row, form, status=422)
-    version = form.cleaned_data.pop("version")
+    values = form.cleaned_data.copy()
+    version = values.pop("version")
+    labels = values.pop("labels")
+    label_name, label_color = values.pop("label_name"), values.pop("label_color")
     try:
-        update_contractor(pk, version, form.cleaned_data)
+        update_contractor(
+            pk,
+            version,
+            values,
+            labels=labels,
+            new_label=(label_name, label_color) if label_name else None,
+        )
+    except DuplicateLabel:
+        form.add_error(
+            "label_name", "Já existe uma label com esse nome. Selecione-a na lista."
+        )
+        return render_detail(request, row, form, status=422)
+    except DuplicateContractor as duplicate:
+        return render_detail(
+            request, row, form, status=422, duplicates=duplicate.matches
+        )
     except Conflict as conflict:
         row = conflict.current
         draft = request.POST.copy()
         draft["version"] = str(row.version)
         current = initials(row)
         current.update(
-            status=row.get_status_display(),
             price_cents=price_label(row.price_cents),
             follow_up_on=row.follow_up_on.strftime("%d/%m/%Y")
             if row.follow_up_on
@@ -180,10 +280,13 @@ def detail(request, pk):
             for name, field in ContractorForm.base_fields.items()
             if name != "version"
         ]
+        values.append(
+            ("Labels", ", ".join(label.name for label in row.labels.all()) or None)
+        )
         return render_detail(
             request,
             row,
-            ContractorForm(draft),
+            ContractorEditForm(draft),
             status=409,
             conflict=True,
             current_values=values,
@@ -192,6 +295,8 @@ def detail(request, pk):
         if not db_busy(error):
             raise
         return render_detail(request, row, form, status=503, error=BUSY_MESSAGE)
+    if wants_ticket(request):
+        return render_detail(request, Contractor.objects.get(pk=pk))
     return redirect("detail", pk=pk)
 
 
@@ -246,6 +351,8 @@ def comment(request, pk):
         return render_detail(
             request, row, status=503, comment_form=form, comment_error=BUSY_MESSAGE
         )
+    if wants_ticket(request):
+        return render_detail(request, row)
     return redirect(reverse("detail", args=[pk]) + "#historico")
 
 

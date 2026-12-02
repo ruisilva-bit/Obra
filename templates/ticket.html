@@ -1,0 +1,6 @@
+<div data-ticket-fragment>
+  <span data-name>{{ contractor.name }}</span>
+  <span data-summary>{{ contractor.get_status_display }} · {{ contractor.price_label }}</span>
+  <template data-card-update>{% include 'card.html' with row=contractor %}</template>
+  {% include 'detail_fields.html' with ticket=True %}
+</div>

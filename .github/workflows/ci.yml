@@ -34,6 +34,7 @@ jobs:
       - run: |
           for script in scripts/*.sh; do bash -n "$script"; done
           node --check static/obra.js
+          node --check static/theme.js
           for script in scripts/*.sh; do bash "$script" --help >/dev/null; done
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest -q tests/browser
