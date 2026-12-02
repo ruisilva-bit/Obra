@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Comparar orçamentos{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Comparar orçamentos</h1><p>Preços globais sem IVA, numa vista só de leitura.</p></div></div>
+<p class="notice" id="comparison-note"><strong>Compare também o que está incluído.</strong> Os trabalhos incluídos e as exclusões podem variar entre orçamentos.</p>
+<form method="get" data-compare>
+  {% for pk in hidden_selection %}<input type="hidden" name="selected" value="{{ pk }}">{% endfor %}
+  <div class="toolbar">
+    <label>Pesquisar <input type="search" name="q" value="{{ query }}" placeholder="Nome, contacto ou telefone"></label>
+    <label><span id="status-filter-label">Estado</span> <select name="status" aria-labelledby="status-filter-label"><option value="active" {% if status == 'active' %}selected{% endif %}>Sem descartados</option><option value="all" {% if status == 'all' %}selected{% endif %}>Todos os estados</option>{% for code,label in statuses %}<option value="{{ code }}" {% if code == status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label><span id="price-sort-label">Preço</span> <select name="order" aria-labelledby="price-sort-label"><option value="asc">Menor primeiro</option><option value="desc" {% if order == 'desc' %}selected{% endif %}>Maior primeiro</option></select></label>
+    <label class="check"><input type="checkbox" name="only" value="1" {% if only %}checked{% endif %}> Só selecionados</label>
+    <button>Aplicar</button><a href="{% url 'compare' %}">Limpar</a>
+  </div>
+  <p class="muted" data-selection aria-live="polite">{{ selected|length }} na seleção · {{ rows|length }} na grelha</p>
+  {% if rows %}
+    <p class="muted sheet-hint">Deslize a grelha para ver as restantes colunas.</p>
+    <div tabindex="0" class="sheet" role="region" aria-label="Grelha de orçamentos" aria-describedby="comparison-note">
+      <table>
+        <thead><tr><th scope="col">Nome</th><th scope="col">Contacto</th><th scope="col">Estado</th><th scope="col" aria-sort="{% if order == 'desc' %}descending{% else %}ascending{% endif %}">Preço sem IVA</th><th scope="col">Observações</th></tr></thead>
+        <tbody>{% for row in rows %}<tr>
+          <th scope="row"><label class="check"><input type="checkbox" name="selected" value="{{ row.pk }}" {% if row.pk in selected %}checked{% endif %}><span class="sr-only">Selecionar </span>{{ row.name }}</label></th>
+          <td>{{ row.contact|default:'—' }}{% if row.phone %}<br>{{ row.phone }}{% endif %}{% if row.email %}<br>{{ row.email }}{% endif %}</td><td>{{ row.get_status_display }}</td><td class="amount">{{ row.price_label }}</td><td class="notes">{{ row.notes|default:'—' }}</td>
+        </tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  {% else %}<div class="panel"><h2>Sem correspondências</h2><p class="muted">Ajuste os filtros ou selecione empreiteiros para comparar.</p></div>{% endif %}
+</form>
+{% endblock %}

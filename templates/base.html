@@ -1,0 +1,17 @@
+{% load static %}<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Quadro{% endblock %} · Obra</title>
+  <link rel="stylesheet" href="{% static 'obra.css' %}">
+  <script defer src="{% static 'obra.js' %}"></script>
+</head>
+<body>
+  <header class="top"><div class="shell top-inner">
+    <a class="brand" href="{% url 'board' %}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M3 11 12 4l9 7v9H3zM9 20v-6h6v6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg> Obra</a>
+    <nav aria-label="Principal"><a {% if request.resolver_match.url_name == 'board' %}aria-current="page"{% endif %} href="{% url 'board' %}">Quadro</a><a {% if request.resolver_match.url_name == 'compare' %}aria-current="page"{% endif %} href="{% url 'compare' %}">Comparar</a></nav>
+  </div></header>
+  <main class="shell" id="main">{% block content %}{% endblock %}</main>
+</body>
+</html>
