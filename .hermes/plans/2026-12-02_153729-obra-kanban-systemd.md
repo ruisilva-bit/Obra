@@ -4,7 +4,8 @@
 Preparar a webapp de empreiteiros e comparação de preços globais sem IVA, instalável do GitHub como serviço systemd.
 
 ## Fonte de verdade
-Desenho aprovado e backlog funcional completo: `docs/plans/2026-12-02-obra-design.md`.
+Desenho aprovado e critérios de aceitação: [desenho funcional](../../docs/plans/2026-12-02-obra-design.md).
+Stack, backlog de execução, operação e verificação: [plano técnico em revisão](2026-12-02-obra-plano-tecnico.md). A revisão não autoriza iniciar implementação.
 
 O plano inicial `2026-12-02_152535-webapp-orcamentos-obra.md` está ultrapassado. Não implementar os seus anexos, login, IVA ou gestão por especialidades.
 
