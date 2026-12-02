@@ -1,6 +1,6 @@
 @layer base, layout, components;
 @layer base {
-  :root { color-scheme: light; --paper: #fff; --ground: #f4f6f3; --ink: #1c2924; --muted: #4f6057; --line: #cdd7cf; --accent: #214e3d; --focus: #2265a2; --danger: #8c2827; font: 100%/1.5 system-ui, sans-serif; }
+  :root { color-scheme: light; --paper: #fff; --ground: #f4f6f3; --ink: #1c2924; --muted: #4f6057; --line: #cdd7cf; --control-line: #687e70; --accent: #214e3d; --focus: #2265a2; --danger: #8c2827; font: 100%/1.5 system-ui, sans-serif; }
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; background: var(--ground); color: var(--ink); }
@@ -13,11 +13,11 @@
   :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
   ::selection { color: var(--paper); background: var(--accent); }
   input, select, textarea, button { font: inherit; color: inherit; }
-  input:not([type=checkbox]), select, textarea { width: 100%; padding: .55rem .65rem; min-height: 2.75rem; background: var(--paper); border: 1px solid #879a8d; border-radius: .375rem; }
+  input:not([type=checkbox]), select, textarea { width: 100%; padding: .55rem .65rem; min-height: 2.75rem; background: var(--paper); border: 1px solid var(--control-line); border-radius: .375rem; }
   input::placeholder { color: var(--muted); }
   input[type=checkbox] { width: 1.125rem; height: 1.125rem; flex: none; accent-color: var(--accent); }
   textarea { display: block; resize: vertical; }
-  button, .button { border: 1px solid #879a8d; background: var(--paper); padding: .55rem .85rem; min-height: 2.75rem; border-radius: .375rem; color: var(--ink); font-weight: 650; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+  button, .button { border: 1px solid var(--control-line); background: var(--paper); padding: .55rem .85rem; min-height: 2.75rem; border-radius: .375rem; color: var(--ink); font-weight: 650; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
   button:hover, .button:hover { background: #e8eee8; }
   button:disabled { opacity: .65; cursor: wait; }
   .primary { background: var(--accent); border-color: var(--accent); color: var(--paper); }

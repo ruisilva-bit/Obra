@@ -176,7 +176,10 @@ def test_desktop_drag_conflict_and_history(browser, app):
 
 def test_mobile_move_focus_filter_and_scroll(browser, app):
     with browser.new_context(
-        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
+        viewport={"width": 390, "height": 844},
+        is_mobile=True,
+        has_touch=True,
+        locale="pt-PT",
     ) as phone:
         page = phone.new_page()
         create(page, app, "Equipa Exemplo B")
@@ -193,6 +196,13 @@ def test_mobile_move_focus_filter_and_scroll(browser, app):
         ).to_be_visible()
         expect(button).to_be_focused()
         screenshot(page, "quadro-390.png")
+        select.select_option("quote_received")
+        button.tap()
+        expect(
+            page.locator('[data-lane="quote_received"]').get_by_role(
+                "link", name="Equipa Exemplo B"
+            )
+        ).to_be_visible()
         page.get_by_role("link", name="Comparar", exact=True).tap()
         page.get_by_role("checkbox", name="Selecionar Equipa Exemplo B").tap()
         page.get_by_role("checkbox", name="Só selecionados").tap()
@@ -214,7 +224,7 @@ def test_mobile_move_focus_filter_and_scroll(browser, app):
         assert page.evaluate("document.documentElement.scrollWidth") == 390
         grid.evaluate("el => el.scrollLeft = 0")
         screenshot(page, "comparacao-390.png")
-        page.get_by_label("Estado", exact=True).select_option("quote_received")
+        page.get_by_label("Estado", exact=True).select_option("no_reply")
         page.get_by_role("button", name="Aplicar").tap()
         expect(page.get_by_role("heading", name="Sem correspondências")).to_be_visible()
         expect(page.locator("[data-selection]")).to_contain_text("1 na seleção")
