@@ -5,16 +5,35 @@ if (board) enableBoard(board);
 
 function enableBoard(board) {
   const feedback = document.querySelector("[data-feedback]");
-  const lanes = Array.from(board.querySelectorAll("[data-lane]"));
+  const lanes = [...board.querySelectorAll("[data-lane]")];
   const laneFor = status => lanes.find(lane => lane.dataset.lane === status);
   const laneName = lane => lane.querySelector("[data-lane-name]").textContent;
+  const openerFor = card => card.querySelector("[data-open-ticket]");
+  const controlSelector = "a, button, input, select, textarea, label, [contenteditable]";
+  const hasModifiers = event => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
   let drag = null;
   let highlighted = null;
   let scrollFrame = 0;
+  let feedbackTimer;
+  let suppressMouseClick = false;
 
-  function announce(message, error = false) {
+  function showLane(lane) {
+    board.scrollLeft = lane.offsetLeft - lanes[0].offsetLeft;
+  }
+
+  function prepareCard(card) {
+    openerFor(card).setAttribute("aria-describedby", "drag-help");
+  }
+
+  board.querySelectorAll("[data-card]").forEach(prepareCard);
+  document.querySelector("[data-board-help]").hidden = false;
+  setupBoardNavigation(board, lanes, showLane);
+
+  function announce(message, {error = false, persistent = false} = {}) {
+    clearTimeout(feedbackTimer);
     feedback.textContent = message;
     feedback.classList.toggle("error", error);
+    if (!persistent) feedbackTimer = setTimeout(() => { feedback.textContent = ""; }, error ? 10000 : 4500);
   }
 
   function highlight(lane) {
@@ -30,14 +49,14 @@ function enableBoard(board) {
     lane.querySelector(".lane-empty").hidden = count !== 0;
   }
 
-  async function move(card, target, grip) {
+  async function move(card, target) {
     const previous = card.closest("[data-lane]");
     if (!target || target === previous || card.hasAttribute("aria-busy")) return;
     const form = card.querySelector("[data-move]");
     const payload = new FormData(form);
     payload.set("status", target.dataset.lane);
     card.setAttribute("aria-busy", "true");
-    announce("A mover empreiteiro…");
+    announce("A mover empreiteiro…", {persistent: true});
     try {
       const response = await fetch(form.action, {method: "POST", body: payload, headers: {Accept: "application/json"}});
       if (!response.ok) {
@@ -46,31 +65,46 @@ function enableBoard(board) {
       }
       const result = await response.json();
       if (result.status !== target.dataset.lane) throw new Error("Alteração não confirmada. Atualize o quadro.");
-      const focused = document.activeElement === grip;
+      const opener = openerFor(card);
+      const focused = document.activeElement === opener;
       form.elements.version.value = result.version;
       card.dataset.status = result.status;
       target.querySelector(".cards").append(card);
       refreshLane(previous);
       refreshLane(target);
-      if (focused) grip.focus();
+      if (focused) opener.focus();
       announce(`Empreiteiro movido para ${laneName(target)}.`);
     } catch (error) {
-      announce(error instanceof TypeError ? "Ligação interrompida. Atualize o quadro antes de repetir." : error.message, true);
+      showLane(previous);
+      announce(error instanceof TypeError ? "Ligação interrompida. Atualize o quadro antes de repetir." : error.message, {error: true});
     } finally {
       card.removeAttribute("aria-busy");
     }
   }
 
   function finish(target) {
-    const {card, grip, active, preview} = drag;
+    const {card, mode, id, timer, active, preview} = drag;
     drag = null;
+    clearTimeout(timer);
     cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
     highlight(null);
     card.removeAttribute("data-dragging");
+    board.removeAttribute("data-pointer-drag");
     preview?.remove();
     if (!active) return;
-    if (target && target !== card.closest("[data-lane]")) move(card, target, grip);
-    else announce("Arrasto cancelado. O cartão ficou na mesma coluna.");
+    if (mode === "mouse") {
+      suppressMouseClick = true;
+      if (card.hasPointerCapture(id)) card.releasePointerCapture(id);
+    }
+    const source = card.closest("[data-lane]");
+    if (target && target !== source) {
+      showLane(target);
+      move(card, target);
+    } else {
+      showLane(source);
+      announce("Arrasto cancelado. O cartão ficou na mesma coluna.");
+    }
   }
 
   function pointerLane() {
@@ -78,78 +112,149 @@ function enableBoard(board) {
     return lane && board.contains(lane) ? lane : null;
   }
 
+  function edgeSpeed(point, start, end, zone) {
+    const delta = point < start + zone ? point - start - zone : Math.max(0, point - end + zone);
+    return Math.max(-18, Math.min(18, delta / 2));
+  }
+
   function scrollDuringDrag() {
-    const edge = 72;
-    const delta = drag.y < edge ? drag.y - edge : Math.max(0, drag.y - (window.innerHeight - edge));
-    if (delta) window.scrollBy(0, Math.sign(delta) * Math.min(20, Math.abs(delta) / 3));
+    const bounds = board.getBoundingClientRect();
+    if (drag.y >= bounds.top && drag.y <= bounds.bottom && board.scrollWidth > board.clientWidth) {
+      board.scrollLeft += edgeSpeed(drag.x, bounds.left, bounds.right, 42);
+    }
+    const body = pointerLane()?.querySelector(".lane-body");
+    if (body && body.scrollHeight > body.clientHeight && getComputedStyle(body).overflowY === "auto") {
+      const viewport = body.getBoundingClientRect();
+      body.scrollTop += edgeSpeed(drag.y, viewport.top, Math.min(viewport.bottom, innerHeight), 42);
+    }
+    window.scrollBy(0, edgeSpeed(drag.y, 0, innerHeight, 48));
     highlight(pointerLane());
     scrollFrame = requestAnimationFrame(scrollDuringDrag);
   }
 
-  board.addEventListener("pointerdown", event => {
-    const grip = event.target.closest("[data-grip]");
-    const card = grip?.closest("[data-card]");
-    if (!grip || drag || !event.isPrimary || event.button !== 0 || card.hasAttribute("aria-busy")) return;
-    drag = {card, grip, pointer: event.pointerId, startX: event.clientX, startY: event.clientY};
-    grip.setPointerCapture(event.pointerId);
-  });
-  board.addEventListener("pointermove", event => {
-    if (drag?.pointer !== event.pointerId) return;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    if (!drag.active) {
-      if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 7) return;
-      drag.active = true;
-      drag.card.setAttribute("data-dragging", "");
-      drag.preview = document.createElement("div");
-      drag.preview.className = "drag-preview";
-      drag.preview.setAttribute("aria-hidden", "true");
-      drag.preview.textContent = drag.card.querySelector("[data-open-ticket]").textContent;
-      document.body.append(drag.preview);
-      scrollDuringDrag();
-    }
-    drag.preview.style.left = `${Math.max(8, Math.min(drag.x + 12, window.innerWidth - 196))}px`;
-    drag.preview.style.top = `${Math.max(8, drag.y - 56)}px`;
+  function begin(target, point, mode, id) {
+    const card = target.closest("[data-card]");
+    const control = target.closest(controlSelector);
+    if (drag || !card || card.hasAttribute("aria-busy") || (control && control !== openerFor(card))) return false;
+    drag = {card, mode, id, startX: point.clientX, startY: point.clientY, x: point.clientX, y: point.clientY};
+    return true;
+  }
+
+  function distance(point) {
+    return Math.hypot(point.clientX - drag.startX, point.clientY - drag.startY);
+  }
+
+  function positionPreview(point) {
+    drag.x = point.clientX;
+    drag.y = point.clientY;
+    drag.preview.style.left = `${Math.max(8, Math.min(drag.x + 12, innerWidth - drag.preview.offsetWidth - 8))}px`;
+    drag.preview.style.top = `${Math.max(8, drag.y - 52)}px`;
     highlight(pointerLane());
+    if (!scrollFrame && distance(point) >= 7) scrollFrame = requestAnimationFrame(scrollDuringDrag);
+  }
+
+  function lift(point) {
+    drag.active = true;
+    drag.card.setAttribute("data-dragging", "");
+    board.setAttribute("data-pointer-drag", "");
+    const preview = document.createElement("div");
+    preview.className = "drag-preview";
+    preview.setAttribute("aria-hidden", "true");
+    preview.textContent = openerFor(drag.card).textContent;
+    document.body.append(preview);
+    drag.preview = preview;
+    positionPreview(point);
+  }
+
+  board.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch" || !event.isPrimary || event.button !== 0) return;
+    suppressMouseClick = false;
+    if (!hasModifiers(event)) begin(event.target, event, "mouse", event.pointerId);
   });
-  board.addEventListener("pointerup", event => {
-    if (drag?.pointer !== event.pointerId) return;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    finish(pointerLane());
+  window.addEventListener("pointermove", event => {
+    if (drag?.mode !== "mouse" || drag.id !== event.pointerId) return;
+    if (!drag.active) {
+      if (distance(event) < 7) return;
+      drag.card.setPointerCapture(event.pointerId);
+      lift(event);
+    } else positionPreview(event);
+  });
+  window.addEventListener("pointerup", event => {
+    if (drag?.mode !== "mouse" || drag.id !== event.pointerId) return;
+    if (drag.active) positionPreview(event);
+    finish(drag.active ? pointerLane() : null);
   });
   for (const type of ["pointercancel", "lostpointercapture"]) {
-    board.addEventListener(type, event => {
-      if (drag?.pointer === event.pointerId) finish(null);
+    window.addEventListener(type, event => {
+      if (drag?.mode === "mouse" && drag.id === event.pointerId) finish(null);
     });
   }
+
+  // Keep native scrolling until pickup. Changing touch-action mid-gesture cannot do this.
+  board.addEventListener("touchstart", event => {
+    if (event.touches.length !== 1) {
+      if (drag?.mode === "touch") finish(null);
+      return;
+    }
+    const point = event.changedTouches[0];
+    if (begin(event.target, point, "touch", point.identifier)) {
+      drag.timer = setTimeout(() => lift(point), 380);
+    }
+  }, {passive: true});
+  board.addEventListener("touchmove", event => {
+    if (drag?.mode !== "touch") return;
+    const point = Array.from(event.changedTouches).find(touch => touch.identifier === drag.id);
+    if (!point) return;
+    if (!event.cancelable || (!drag.active && distance(point) >= 7)) finish(null);
+    else if (drag.active) {
+      event.preventDefault();
+      positionPreview(point);
+    }
+  }, {passive: false});
+  for (const type of ["touchend", "touchcancel"]) {
+    board.addEventListener(type, event => {
+      if (drag?.mode !== "touch") return;
+      const point = Array.from(event.changedTouches).find(touch => touch.identifier === drag.id);
+      if (!point) return;
+      if (drag.active && type === "touchend" && event.cancelable) {
+        event.preventDefault();
+        positionPreview(point);
+        finish(pointerLane());
+      } else finish(null);
+    }, {passive: false});
+  }
+  board.addEventListener("contextmenu", event => {
+    if (drag?.mode === "touch") event.preventDefault();
+  });
+
   board.addEventListener("keydown", event => {
-    const grip = event.target.closest("[data-grip]");
-    if (!grip || event.repeat) return;
-    const card = grip.closest("[data-card]");
-    const pickup = event.key === " " || event.key === "Enter";
+    const opener = event.target.closest("[data-open-ticket]");
+    if (!opener || hasModifiers(event)) return;
+    const card = opener.closest("[data-card]");
+    const pickup = event.key === " ";
     if (pickup && !drag && !card.hasAttribute("aria-busy")) {
       event.preventDefault();
-      drag = {card, grip, active: true, lane: card.closest("[data-lane]")};
+      if (event.repeat) return;
+      drag = {card, mode: "keyboard", active: true, lane: card.closest("[data-lane]")};
       card.setAttribute("data-dragging", "");
       highlight(drag.lane);
-      announce(`Cartão selecionado em ${laneName(drag.lane)}. Use as setas para escolher a coluna.`);
-    } else if (drag?.grip === grip && drag.pointer === undefined) {
-      if (pickup || event.key === "Escape") {
+      announce(`Cartão selecionado em ${laneName(drag.lane)}. Use as setas para escolher a coluna.`, {persistent: true});
+    } else if (drag?.card === card && drag.mode === "keyboard") {
+      if (pickup || event.key === "Escape" || event.key === "Enter") {
         event.preventDefault();
-        finish(pickup ? drag.lane : null);
+        if (!event.repeat) finish(event.key === "Escape" ? null : drag.lane);
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) {
         event.preventDefault();
         const step = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1;
         drag.lane = lanes[lanes.indexOf(drag.lane) + step] || drag.lane;
         highlight(drag.lane);
-        drag.lane.scrollIntoView({block: "nearest", inline: "nearest"});
-        announce(`Coluna de destino: ${laneName(drag.lane)}.`);
+        showLane(drag.lane);
+        announce(`Coluna de destino: ${laneName(drag.lane)}.`, {persistent: true});
       }
     }
   });
   board.addEventListener("focusout", event => {
-    if (drag?.grip === event.target && drag.pointer === undefined) finish(null);
+    if (drag?.mode === "keyboard" && openerFor(drag.card) === event.target) finish(null);
   });
   window.addEventListener("keydown", event => {
     if (drag && event.key === "Escape") finish(null);
@@ -157,6 +262,7 @@ function enableBoard(board) {
   window.addEventListener("blur", () => { if (drag) finish(null); });
 
   const ticket = setupTicket((oldCard, newCard) => {
+    prepareCard(newCard);
     const previous = oldCard.closest("[data-lane]");
     const target = laneFor(newCard.dataset.status);
     if (previous === target) oldCard.replaceWith(newCard);
@@ -169,14 +275,46 @@ function enableBoard(board) {
     return newCard;
   });
   board.addEventListener("click", event => {
+    if (suppressMouseClick && event.detail && event.pointerType !== "touch") {
+      event.preventDefault();
+      suppressMouseClick = false;
+      return;
+    }
     const card = event.target.closest("[data-card]");
-    if (!card || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const control = event.target.closest("a, button, input, select, textarea, label");
-    if (control && !control.matches("[data-open-ticket]")) return;
-    if (!control && window.getSelection()?.toString()) return;
+    if (!card || hasModifiers(event)) return;
+    const control = event.target.closest(controlSelector);
+    if (control && control !== openerFor(card)) return;
     event.preventDefault();
     if (!drag && !card.hasAttribute("aria-busy")) ticket(card);
   });
+}
+
+function setupBoardNavigation(board, lanes, showLane) {
+  const navigation = document.querySelector("[data-board-navigation]");
+  const position = navigation.querySelector("[data-board-position]");
+  const marks = [...navigation.querySelector("[data-phase-progress]").children];
+  const buttons = [...navigation.querySelectorAll("[data-lane-step]")];
+  const currentIndex = () => {
+    const start = lanes[0].offsetLeft;
+    const distance = lane => Math.abs(lane.offsetLeft - start - board.scrollLeft);
+    return lanes.indexOf(lanes.reduce((nearest, lane) => distance(lane) < distance(nearest) ? lane : nearest));
+  };
+  function update() {
+    const index = currentIndex();
+    position.textContent = `${index + 1} de ${lanes.length}`;
+    marks.forEach((mark, i) => mark.toggleAttribute("data-current", i === index));
+    buttons.forEach(button => button.setAttribute("aria-disabled", String(!lanes[index + Number(button.dataset.laneStep)])));
+  }
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const lane = lanes[currentIndex() + Number(button.dataset.laneStep)];
+      if (lane) showLane(lane);
+    });
+  }
+  board.addEventListener("scroll", update, {passive: true});
+  window.addEventListener("resize", update);
+  update();
+  navigation.hidden = false;
 }
 
 function setupTicket(replaceCard) {
@@ -247,6 +385,13 @@ function setupTicket(replaceCard) {
   dialog.addEventListener("cancel", event => { event.preventDefault(); dismiss(); });
   close.addEventListener("click", dismiss);
   dialog.addEventListener("click", event => {
+    if (event.target.closest("[data-saved-values-link]")) {
+      event.preventDefault();
+      const saved = content.querySelector("#saved-values");
+      saved.focus({preventScroll: true});
+      saved.scrollIntoView({block: "start"});
+      return;
+    }
     if (!event.target.closest("[data-ticket-reset]")) return;
     event.preventDefault();
     if (saving || !confirmDiscard()) return;
@@ -283,7 +428,7 @@ function setupTicket(replaceCard) {
         content.querySelector("[data-comment] textarea").value = commentDraft;
         if (response.ok) card = replaceCard(card, result.querySelector("[data-card-update]").content.firstElementChild);
         else drafts.delete(content.querySelector("[data-edit]"));
-        announce(response.ok ? "Ficha guardada." : "Ficha não guardada.", !response.ok);
+        announce(response.ok ? "Ficha guardada." : "");
         scroll.scrollTop = 0;
       }
     } catch {
@@ -293,7 +438,7 @@ function setupTicket(replaceCard) {
       saving = false;
       content.inert = false;
       close.disabled = false;
-      const focus = isComment ? content.querySelector("[data-comment] textarea") : close;
+      const focus = isComment ? content.querySelector("[data-comment] textarea") : content.querySelector("[role=alert][tabindex]") || close;
       focus.focus({preventScroll: true});
     }
   });

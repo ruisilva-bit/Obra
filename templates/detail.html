@@ -1,7 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}{% if contractor %}{{ contractor.name }}{% else %}Novo empreiteiro{% endif %}{% endblock %}
+{% block main_class %}form-page{% if not contractor %} create-page{% endif %}{% endblock %}
 {% block content %}
-<a class="back" href="{% url 'board' %}">Voltar ao quadro</a>
+<a class="back" href="{% url 'board' %}"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg> Voltar ao quadro</a>
 <div class="page-head"><div><h1>{% if contractor %}{{ contractor.name }}{% else %}Novo empreiteiro{% endif %}</h1><p>{% if contractor %}{{ contractor.get_status_display }} · {{ contractor.price_label }}{% else %}Só o nome é obrigatório. Os restantes dados podem ser preenchidos depois.{% endif %}</p></div></div>
 {% if racius_form %}
   <details class="panel import-panel"{% if racius_form.is_bound %} open{% endif %}>

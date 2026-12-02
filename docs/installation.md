@@ -4,7 +4,7 @@
 
 - Debian 13 amd64 com systemd de sistema; rede e DNS operacionais.
 - Pacotes `git`, `sudo`, `curl`, `iproute2`, `ca-certificates`, `python3`, `python3-venv` e `tzdata`. Instale-os segundo a política do servidor. O instalador não instala pacotes do sistema.
-- Operador não-root com `sudo` administrativo e acesso ao GitHub privado. O serviço não usa essa identidade.
+- Clone do repositório público pertencente a um operador não-root. A instalação e as operações do serviço exigem autorização administrativa. O serviço não usa a identidade do operador.
 - Saída HTTPS para GitHub durante o clone e para o índice PyPI durante a preparação das releases. O serviço instalado não exige conexão externa.
 - Espaço local para código selado, SQLite e backups. Não coloque SQLite num volume de rede.
 

@@ -1,0 +1,5 @@
+<div class="field field-{{ field.name }}">
+  {{ field.label_tag }}{{ field }}{{ field.errors }}
+  {% if field.name == 'phone' and contractor.tel_uri %}<a class="field-link" href="{{ contractor.tel_uri }}">Ligar para {{ contractor.phone }}</a>{% endif %}
+  {% if field.name == 'email' and contractor.mailto_uri %}<a class="field-link" href="{{ contractor.mailto_uri }}">Escrever para {{ contractor.email }}</a>{% endif %}
+</div>
