@@ -1,26 +1,42 @@
 {% extends 'base.html' %}
+{% block main_class %}board-page{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Empreiteiros</h1><p>Acompanhe contactos e pedidos de orçamento.</p></div><a class="button primary" href="{% url 'create' %}">Novo empreiteiro</a></div>
-<form class="toolbar" method="get"><label>Pesquisar <input type="search" name="q" value="{{ query }}" placeholder="Nome, contacto, telefone"></label><button>Pesquisar</button>{% if query %}<a href="{% url 'board' %}">Limpar</a>{% endif %}</form>
+<header class="page-head board-heading"><h1>Empreiteiros</h1><a class="button primary" href="{% url 'create' %}" aria-label="Novo empreiteiro"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> <span>Novo<span class="new-full"> empreiteiro</span></span></a></header>
+<form class="board-search" method="get">
+  <label class="sr-only" for="board-query">Pesquisar</label>
+  <input id="board-query" type="search" name="q" value="{{ query }}" placeholder="Nome, contacto ou telefone" enterkeyhint="search">
+  {% if query %}<a class="icon-button" href="{% url 'board' %}" aria-label="Limpar pesquisa" title="Limpar pesquisa"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></a>{% endif %}
+  <button class="icon-button" type="submit" aria-label="Pesquisar" title="Pesquisar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg></button>
+</form>
+<div class="board-navigation" data-board-navigation hidden>
+  <span>Colunas</span>
+  <div class="phase-progress" data-phase-progress aria-hidden="true">{% for column in columns %}<span></span>{% endfor %}</div>
+  <button class="icon-button" type="button" data-lane-step="-1" aria-label="Coluna anterior" aria-controls="work-board"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+  <span data-board-position>1 de {{ columns|length }}</span>
+  <button class="icon-button" type="button" data-lane-step="1" aria-label="Coluna seguinte" aria-controls="work-board"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+</div>
 <div data-feedback class="feedback" role="status" aria-live="polite"></div>
-<p class="drag-help" id="drag-help">Use o puxador para arrastar. Com teclado: Espaço para pegar, setas para escolher a coluna e Espaço para largar.</p>
-<div class="board" data-board>
+<div class="board" data-board id="work-board">
 {% for column in columns %}
 <section class="lane" data-lane="{{ column.code }}" aria-labelledby="lane-{{ column.code }}">
   <h2 id="lane-{{ column.code }}"><span class="dot" aria-hidden="true"></span><span data-lane-name>{{ column.label }}</span> <span class="count">{{ column.rows|length }}</span></h2>
-  <div class="cards">
-    {% for row in column.rows %}
-    {% include "card.html" %}
-    {% endfor %}
+  <div class="lane-body">
+    <div class="cards">
+      {% for row in column.rows %}
+        {% include "card.html" %}
+      {% endfor %}
+    </div>
+    <p class="lane-empty" {% if column.rows %}hidden{% endif %}>{% if query %}Sem correspondências{% else %}Sem empreiteiros{% endif %}</p>
   </div>
-  <p class="lane-empty" {% if column.rows %}hidden{% endif %}>{% if query %}Sem correspondências{% else %}Sem empreiteiros{% endif %}</p>
 </section>
 {% endfor %}
 </div>
+<details class="board-help" data-board-help hidden><summary>Como mover cartões</summary><p>Arraste a partir do cartão. No ecrã tátil, mantenha premido primeiro. Com teclado, foque o nome: Espaço para pegar, setas para escolher coluna, Espaço para largar. Esc cancela.</p></details>
+<p class="sr-only" id="drag-help">Para mover, prima Espaço, escolha uma coluna com as setas e prima Espaço novamente. Esc cancela.</p>
 <dialog class="ticket" data-ticket aria-labelledby="ticket-title">
   <header class="ticket-header">
     <div><h2 id="ticket-title" data-ticket-title>Ficha do empreiteiro</h2><p data-ticket-summary></p></div>
-    <button type="button" data-ticket-close autofocus>Fechar ficha</button>
+    <button class="icon-button" type="button" data-ticket-close autofocus aria-label="Fechar ficha" title="Fechar ficha"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </header>
   <div class="ticket-scroll" data-ticket-scroll>
     <p data-ticket-feedback role="status" class="feedback"></p>

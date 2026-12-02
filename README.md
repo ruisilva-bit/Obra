@@ -32,7 +32,8 @@ Faça `git fetch origin` e reveja o novo SHA e os scripts antes da atualização
 
 ## Utilizar
 
-- **Quadro:** pesquise empreiteiros. Arraste pelo puxador com rato ou toque. No teclado, use Espaço, setas e Espaço; Escape cancela.
+- **Quadro:** pesquise por nome, contacto ou telefone. No telemóvel, deslize entre colunas ou use as setas junto ao contador.
+- **Mover um cartão:** arraste pelo corpo ou pelo nome. Em ecrãs táteis, mantenha premido até o cartão levantar. Aproxime-se do bordo para alcançar outras colunas. No teclado, foque o nome e use Espaço, setas e Espaço; Escape cancela. Enter abre a ficha.
 - **Ficha:** abra o cartão, edite os dados e guarde. Use formato `1.234,56` para preços; deixe em branco quando ainda não existe orçamento. `0,00 €` é um valor conhecido.
 - **Comparar:** selecione linhas e use **Só selecionados** com **Aplicar**. A vista cruza a seleção com os filtros. Não edita a ficha nem escolhe vencedores.
 

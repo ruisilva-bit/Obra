@@ -93,6 +93,59 @@ def screenshot(page, name):
         page.screenshot(path=directory / name, full_page=True)
 
 
+@pytest.mark.parametrize(
+    "width,height", [(1440, 900), (820, 900), (390, 844), (360, 800)]
+)
+def test_board_first_viewport(browser, app, tmp_path, width, height):
+    seed = Path(__file__).with_name("seed_board.py").read_text()
+    subprocess.run(
+        [sys.executable, "manage.py", "shell", "-c", seed],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "config.settings",
+            "OBRA_SETTINGS": "production",
+            "OBRA_SECRET_KEY": "synthetic-development-browser-fixture-not-a-production-key",
+            "OBRA_DB_PATH": str(tmp_path / "obra.sqlite3"),
+            "OBRA_ORIGIN": app,
+        },
+        check=True,
+    )
+    with browser.new_context(
+        viewport={"width": width, "height": height},
+        color_scheme="light",
+        has_touch=width < 600,
+        is_mobile=width < 600,
+    ) as context:
+        page = context.new_page()
+        page.goto(app + "/")
+        cards = page.get_by_role("article")
+        expect(cards).to_have_count(9)
+        screenshot(page, f"quadro-fixtures-{width}.png")
+        assert cards.first.bounding_box()["y"] < 300
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+        expect(page.locator("[data-grip]")).to_have_count(0)
+        expect(cards.first.locator(".amount")).to_have_text("Sem orçamento")
+        expect(cards.filter(has_text="Vértice Obras").locator(".amount")).to_have_text(
+            "0,00 €"
+        )
+        assert cards.locator(".amount").evaluate_all("""amounts => amounts.every(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length === 1 &&
+            range.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right;
+        })""")
+        if width < 1152:
+            board = page.locator("[data-board]")
+            assert board.evaluate("el => el.scrollWidth > el.clientWidth")
+            next_lane = page.get_by_role("button", name="Coluna seguinte")
+            for index in range(2, 6):
+                next_lane.tap() if width < 600 else next_lane.click()
+                expect(page.get_by_text(f"{index} de 5", exact=True)).to_be_visible()
+            expect(next_lane).to_have_attribute("aria-disabled", "true")
+            expect(board.locator('[data-lane="discarded"] h2')).to_be_in_viewport()
+
+
 def test_ticket_preserves_board_and_discard_confirmation(browser, app):
     with browser.new_context(viewport={"width": 1440, "height": 900}) as context:
         page = context.new_page()
@@ -141,8 +194,8 @@ def position(locator):
     return {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
 
 
-def mouse_drag(page, grip, target):
-    source, destination = position(grip), position(target)
+def mouse_drag(page, surface, target):
+    source, destination = position(surface), position(target)
     page.mouse.move(**source)
     page.mouse.down()
     page.mouse.move(**destination, steps=12)
@@ -205,7 +258,7 @@ def test_desktop_drag_conflict_and_history(browser, app):
         card = page.get_by_role("article").filter(has_text="Rascunho Exemplo")
         target = page.locator('[data-lane="quote_received"]')
         assert page.get_by_role("combobox").count() == 0
-        mouse_drag(page, card.locator("[data-grip]"), target)
+        mouse_drag(page, card.locator(".amount"), target)
         expect(page.get_by_role("dialog")).to_have_count(0)
         expect(target.get_by_role("link", name="Rascunho Exemplo")).to_be_visible()
         expect(page.get_by_role("status")).to_contain_text("Empreiteiro movido")
@@ -213,14 +266,14 @@ def test_desktop_drag_conflict_and_history(browser, app):
         other.goto(app + "/")
         mouse_drag(
             other,
-            other.get_by_role("button", name="Arrastar cartão: Rascunho Exemplo"),
+            other.get_by_role("article").locator(".amount"),
             other.locator('[data-lane="no_reply"]'),
         )
         expect(other.get_by_role("status")).to_contain_text("Empreiteiro movido")
         pending = []
         page.route("**/estado/", lambda route: pending.append(route))
         mouse_drag(
-            page, card.locator("[data-grip]"), page.locator('[data-lane="discarded"]')
+            page, card.locator(".amount"), page.locator('[data-lane="discarded"]')
         )
         expect(card).to_have_attribute("aria-busy", "true")
         expect(page.get_by_role("status")).to_have_text("A mover empreiteiro…")
@@ -252,9 +305,9 @@ def test_mobile_move_focus_filter_and_scroll(browser, app):
         page = phone.new_page()
         create(page, app, "Equipa Exemplo B")
         page.goto(app + "/?q=Equipa")
-        grip = page.get_by_role("button", name="Arrastar cartão: Equipa Exemplo B")
         opener = page.get_by_role("link", name="Equipa Exemplo B")
-        opener.tap()
+        surface = page.get_by_role("article").locator(".amount")
+        surface.tap()
         ticket = page.get_by_role("dialog", name="Equipa Exemplo B")
         expect(ticket.get_by_label("Nome / empresa")).to_be_visible()
         assert ticket.locator("[data-ticket-scroll]").evaluate(
@@ -263,30 +316,32 @@ def test_mobile_move_focus_filter_and_scroll(browser, app):
         screenshot(page, "ticket-390.png")
         ticket.get_by_role("button", name="Fechar ficha").tap()
         expect(opener).to_be_focused()
-        grip.press("Space")
-        grip.press("ArrowDown")
-        grip.press("Escape")
+        opener.press("Space")
+        opener.press("ArrowRight")
+        opener.press("Escape")
         expect(page.get_by_role("status")).to_contain_text("Arrasto cancelado")
-        for key in ("Space", "ArrowDown", "ArrowDown", "Space"):
-            grip.press(key)
+        for key in ("Space", "ArrowRight", "ArrowRight", "Space"):
+            opener.press(key)
         expect(
             page.locator('[data-lane="quote_requested"]').get_by_role(
                 "link", name="Equipa Exemplo B"
             )
         ).to_be_visible()
-        expect(grip).to_be_focused()
+        expect(opener).to_be_focused()
         screenshot(page, "quadro-390.png")
         target = page.locator('[data-lane="quote_received"]')
-        target.evaluate("el => el.scrollIntoView({block: 'center'})")
-        source, destination = position(grip), position(target)
-        assert 0 < source["y"] < destination["y"] < 844
+        source = position(surface)
+        edge = {"x": 382, "y": source["y"]}
+        assert 0 < source["x"] < edge["x"] < 390
+        assert 0 < source["y"] < 844
+        expect(target.get_by_role("heading")).not_to_be_in_viewport(ratio=0.5)
         cdp = phone.new_cdp_session(page)
-        for kind, points in (
-            ("touchStart", [source]),
-            ("touchMove", [destination]),
-            ("touchEnd", []),
-        ):
-            cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+        touch(cdp, "touchStart", source)
+        expect(page.locator(".drag-preview")).to_be_visible(timeout=2000)
+        touch(cdp, "touchMove", edge)
+        expect(target.get_by_role("heading")).to_be_in_viewport(ratio=0.6)
+        touch(cdp, "touchMove", {"x": 250, "y": source["y"]})
+        touch(cdp, "touchEnd")
         expect(page.get_by_role("dialog")).to_have_count(0)
         expect(
             page.locator('[data-lane="quote_received"]').get_by_role(
@@ -327,6 +382,128 @@ def test_mobile_move_focus_filter_and_scroll(browser, app):
         expect(
             page.get_by_role("checkbox", name="Selecionar Equipa Exemplo B")
         ).to_be_checked()
+
+
+def touch(cdp, kind, *points):
+    cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+
+def test_mobile_ticket_loading_retry_and_conflict(browser, app):
+    with browser.new_context(
+        viewport={"width": 360, "height": 800},
+        is_mobile=True,
+        has_touch=True,
+        color_scheme="dark",
+    ) as phone:
+        page = phone.new_page()
+        detail = create(page, app, "Construção e reabilitação · ficha de teste")
+        page.goto(app + "/")
+        pending = []
+        page.route(detail, lambda route: pending.append(route))
+        page.get_by_role("article").locator(".amount").tap()
+        ticket = page.get_by_role("dialog")
+        expect(ticket.get_by_role("status")).to_have_text("A carregar ficha…")
+        pending[0].fulfill(status=503)
+        expect(ticket.get_by_role("status")).to_have_text(
+            "Não foi possível carregar a ficha."
+        )
+        screenshot(page, "ficha-indisponivel-360.png")
+        page.unroute(detail)
+        ticket.get_by_role("button", name="Tentar novamente").tap()
+        name = ticket.get_by_label("Nome / empresa")
+        expect(name).to_be_visible()
+        draft = "Rascunho mantido no telefone"
+        name.fill(draft)
+        editor = phone.new_page()
+        editor.goto(detail)
+        editor.get_by_label("Nome / empresa").fill("Nome alterado noutra sessão")
+        editor.get_by_role("button", name="Guardar").click()
+        expect(
+            editor.get_by_role("heading", name="Nome alterado noutra sessão")
+        ).to_be_visible()
+        editor.close()
+        page.bring_to_front()
+        # A shortened viewport approximates the space left by a software keyboard.
+        page.set_viewport_size({"width": 360, "height": 430})
+        with page.expect_response(
+            lambda response: response.url == detail and response.status == 409
+        ):
+            ticket.get_by_role("button", name="Guardar").tap()
+        expect(name).to_have_value(draft)
+        expect(ticket.get_by_role("alert")).to_contain_text(
+            "A ficha mudou noutra sessão"
+        )
+        screenshot(page, "conflito-mobile-360.png")
+        ticket.get_by_role("link", name="Ver valores guardados").tap()
+        saved = ticket.get_by_role("heading", name="Valores guardados")
+        expect(saved).to_be_in_viewport()
+        expect(saved).to_be_focused()
+        assert page.url == app + "/"
+        assert (
+            saved.bounding_box()["y"]
+            >= ticket.locator(".ticket-scroll").bounding_box()["y"]
+        )
+        assert ticket.evaluate("el => el.scrollWidth === el.clientWidth")
+
+
+def test_mobile_swipe_does_not_pick_up_card(browser, app):
+    with browser.new_context(
+        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
+    ) as phone:
+        page = phone.new_page()
+        create(page, app, "Construção para toque")
+        page.goto(app + "/")
+        card = page.get_by_role("article")
+        source = {**position(card.locator(".amount")), "x": 310}
+        cdp = phone.new_cdp_session(page)
+        page.locator("[data-board]").evaluate("""el => {
+          el.addEventListener('scrollend', () => el.dataset.scrollSettled = 'yes', {once: true});
+        }""")
+        touch(cdp, "touchStart", source)
+        for x in (280, 220, 160, 90, 40):
+            touch(cdp, "touchMove", {**source, "x": x})
+        touch(cdp, "touchEnd")
+        expect(page.locator("[data-board]")).to_have_attribute(
+            "data-scroll-settled", "yes"
+        )
+        expect(page.get_by_text("2 de 5", exact=True)).to_be_visible()
+        expect(page.locator('[data-lane="to_contact"] article')).to_have_count(1)
+        expect(page.locator(".drag-preview")).to_have_count(0)
+        expect(page.get_by_role("dialog")).not_to_be_visible()
+        page.get_by_role("button", name="Coluna anterior").tap()
+        expect(page.get_by_text("1 de 5", exact=True)).to_be_visible()
+        touch(cdp, "touchStart", source)
+        expect(page.locator(".drag-preview")).to_be_visible(timeout=2000)
+        touch(cdp, "touchCancel")
+        expect(page.get_by_role("status")).to_contain_text("Arrasto cancelado")
+        expect(page.locator(".drag-preview")).to_have_count(0)
+        expect(page.get_by_role("dialog")).not_to_be_visible()
+
+        # Drop onto the adjacent lane's visible strip, without pre-scrolling.
+        second = page.locator('[data-lane="no_reply"]')
+        left = second.bounding_box()["x"]
+        assert left < 387
+        touch(cdp, "touchStart", source)
+        expect(page.locator(".drag-preview")).to_be_visible(timeout=2000)
+        touch(cdp, "touchMove", {"x": left + 3, "y": source["y"]})
+        touch(cdp, "touchEnd")
+        expect(second.locator("article")).to_have_count(1)
+
+        # Continue past multiple lanes that were not visible at pickup.
+        last = page.locator('[data-lane="discarded"]')
+        assert last.bounding_box()["x"] >= 390
+        source = position(second.locator(".amount"))
+        touch(cdp, "touchStart", source)
+        expect(page.locator(".drag-preview")).to_be_visible(timeout=2000)
+        touch(cdp, "touchMove", {**source, "x": 385})
+        expect(last.get_by_role("heading")).to_be_in_viewport(ratio=0.8)
+        touch(cdp, "touchMove", {**source, "x": 300})
+        touch(cdp, "touchEnd")
+        expect(last.locator("article")).to_have_count(1)
+        expect(page.get_by_text("5 de 5", exact=True)).to_be_visible()
+        page.reload()
+        expect(last.get_by_role("link", name="Construção para toque")).to_have_count(1)
+        cdp.detach()
 
 
 @pytest.mark.parametrize("width", [1440, 390])

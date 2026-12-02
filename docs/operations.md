@@ -21,7 +21,9 @@ sudo bash scripts/diagnose.sh
 
 A preparação acontece antes da manutenção. A operação bloqueia escritas, para o serviço, guarda o backup, migra e ativa o novo código. Só liberta escritas após verificar a leitura. Guarde o caminho `Backup pré-migração` e confirme o SHA e a URL no resultado. Atualizar pode interromper os dois utilizadores; combine o momento.
 
-Para a atualização com labels e Racius, confirme antes do backup um contacto e um comentário existentes. Verifique-os novamente depois da migração, sem alterar esses registos. As migrações criam as tabelas de labels e acrescentam campos inicialmente vazios às fichas. Para importar dados públicos, o serviço precisa de DNS e HTTPS de saída para `www.racius.com`. Se a Racius estiver indisponível, a criação manual continua a funcionar. Não abra portas de entrada para ativar a importação.
+Verifique que os dados existentes coincidem com o snapshot pré-migração. Faça a comparação localmente e não inclua dados pessoais no recibo. Se houver alterações concorrentes autorizadas após o regresso do serviço, distinga-as das alterações da migração. Não crie dados de demonstração na base de dados em uso.
+
+Para importar dados públicos, o serviço precisa de DNS e HTTPS de saída para `www.racius.com`. Se a Racius estiver indisponível, a criação manual continua a funcionar. Não abra portas de entrada para ativar a importação.
 
 ## Restaurar
 
