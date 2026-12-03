@@ -550,7 +550,7 @@ def test_labels_contacts_and_theme(browser, app, width):
         chips = card.locator(".label-chip")
         expect(chips).to_have_text(["Prioridade", "Visita"])
         assert card.locator(".card-labels").evaluate(
-            "el => Math.abs(el.getBoundingClientRect().right - el.lastElementChild.getBoundingClientRect().right) < 1"
+            "el => Math.abs(el.getBoundingClientRect().left - el.firstElementChild.getBoundingClientRect().left) < 1"
         )
         assert page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth"
@@ -637,3 +637,142 @@ def test_racius_invalid_url_keeps_manual_creation_in_dark_mode(browser, app):
             page.get_by_role("heading", name="Empresa adicionada manualmente")
         ).to_be_visible()
         expect(page.get_by_role("switch")).to_be_checked()
+
+
+def test_moved_card_keeps_alphabetical_order_and_busy_ticket_message(browser, app):
+    busy = "A base de dados está ocupada. Tente novamente daqui a instantes."
+    with browser.new_context(viewport={"width": 1440, "height": 900}) as context:
+        page = context.new_page()
+        for name in ("Alfa", "Charlie", "Bravo"):
+            create(page, app, name)
+        page.goto(app + "/")
+        target = page.locator('[data-lane="quote_requested"]')
+        for name in ("Alfa", "Charlie", "Bravo"):
+            opener = page.get_by_role("link", name=name, exact=True)
+            for key in ("Space", "ArrowRight", "ArrowRight", "Space"):
+                opener.press(key)
+            expect(target.get_by_role("link", name=name, exact=True)).to_be_visible()
+        names = target.locator("[data-open-ticket]")
+        expect(names).to_have_text(["Alfa", "Bravo", "Charlie"])
+
+        page.route(
+            "**/empreiteiros/**",
+            lambda route: (
+                route.fulfill(status=503, content_type="text/plain", body=busy)
+                if route.request.method == "POST"
+                else route.continue_()
+            ),
+        )
+        page.get_by_role("link", name="Bravo", exact=True).click()
+        ticket = page.get_by_role("dialog", name="Bravo")
+        field = ticket.get_by_label("Nome / empresa")
+        field.fill("Zulu")
+        ticket.get_by_role("button", name="Guardar").click()
+        expect(ticket.locator("[data-ticket-feedback]")).to_have_text(busy)
+        expect(field).to_have_value("Zulu")
+
+
+def test_keyboard_focus_reveals_clipped_lane(browser, app, tmp_path):
+    seed = Path(__file__).with_name("seed_board.py").read_text()
+    subprocess.run(
+        [sys.executable, "manage.py", "shell", "-c", seed],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "config.settings",
+            "OBRA_SETTINGS": "production",
+            "OBRA_SECRET_KEY": "synthetic-development-browser-fixture-not-a-production-key",
+            "OBRA_DB_PATH": str(tmp_path / "obra.sqlite3"),
+            "OBRA_ORIGIN": app,
+        },
+        check=True,
+    )
+    with browser.new_context(viewport={"width": 768, "height": 1024}) as context:
+        page = context.new_page()
+        page.goto(app + "/")
+        board = page.locator("[data-board]")
+        assert board.evaluate("el => el.scrollWidth > el.clientWidth")
+        expect(page.get_by_text("1 de 5", exact=True)).to_be_visible()
+        page.locator('[data-lane="discarded"] [data-open-ticket]').first.focus()
+        expect(page.get_by_text("5 de 5", exact=True)).to_be_visible()
+        assert board.evaluate("""el => {
+          const lane = el.querySelector('[data-lane="discarded"]').getBoundingClientRect();
+          const view = el.getBoundingClientRect();
+          return lane.left >= view.left - 1 && lane.right <= view.right + 1;
+        }""")
+
+
+def test_racius_failure_keeps_manual_values_and_focuses_notice(browser, app):
+    with browser.new_context(viewport={"width": 1024, "height": 800}) as context:
+        page = context.new_page()
+        page.goto(app + "/empreiteiros/novo/")
+        page.get_by_label("Nome / empresa").fill("Nome escrito à mão")
+        page.get_by_label("Telefone").fill("912345678")
+        page.get_by_label("Observações").fill("Nota manual")
+        page.get_by_text("Criar por link Racius", exact=True).click()
+        # Rejected before any network request, so CI never reaches racius.com.
+        page.get_by_label("Link da ficha Racius").fill("https://example.com/x")
+        page.get_by_role("button", name="Carregar dados").click()
+        expect(page.locator(".import-panel .errorlist")).to_be_visible()
+        expect(page.get_by_label("Nome / empresa")).to_have_value("Nome escrito à mão")
+        expect(page.get_by_label("Telefone")).to_have_value("912345678")
+        expect(page.get_by_label("Observações")).to_have_value("Nota manual")
+        page.goto(app + "/empreiteiros/novo/racius/")
+        assert page.url == app + "/empreiteiros/novo/"
+
+
+def test_failed_save_focuses_invalid_field(browser, app):
+    with browser.new_context(viewport={"width": 1280, "height": 800}) as context:
+        page = context.new_page()
+        detail = create(page, app, "Foco após erro")
+        page.goto(app + "/")
+        page.get_by_role("link", name="Foco após erro", exact=True).click()
+        ticket = page.get_by_role("dialog")
+        ticket.get_by_label("NIF").fill("abc")
+        ticket.get_by_role("button", name="Guardar").click()
+        expect(ticket.get_by_label("NIF")).to_be_focused()
+        page.goto(detail)
+        page.get_by_label("NIF").fill("abc")
+        page.get_by_role("button", name="Guardar").click()
+        expect(page.get_by_label("NIF")).to_be_focused()
+
+
+MOBILE_SCAN = """() => {
+  const fields = [...document.querySelectorAll(
+    "input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea"
+  )].filter(el => el.getClientRects().length);
+  return {
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    small: fields
+      .filter(el => parseFloat(getComputedStyle(el).fontSize) < 16)
+      .map(el => el.name || el.id),
+  };
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_mobile_360_no_overflow_and_inputs_do_not_zoom(browser, app, scheme):
+    with browser.new_context(
+        viewport={"width": 360, "height": 740},
+        color_scheme=scheme,
+        has_touch=True,
+        is_mobile=True,
+    ) as context:
+        page = context.new_page()
+        url = create(page, app, "Construções e Reabilitações de Edifícios " * 3)
+        page.goto(app + "/")
+        scans = {"board": page.evaluate(MOBILE_SCAN)}
+        page.get_by_role("link", name="Construções", exact=False).first.tap()
+        expect(page.get_by_role("dialog")).to_be_visible()
+        scans["ticket"] = page.evaluate(MOBILE_SCAN)
+        page.get_by_role("button", name="Fechar ficha").tap()
+        for name, path in [
+            ("create", "/empreiteiros/novo/"),
+            ("detail", url.removeprefix(app)),
+            ("compare", "/comparar/"),
+        ]:
+            page.goto(app + path)
+            scans[name] = page.evaluate(MOBILE_SCAN)
+        for name, scan in scans.items():
+            assert scan["overflow"] <= 0, (name, scan)
+            assert not scan["small"], (name, scan)

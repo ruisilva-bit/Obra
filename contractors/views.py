@@ -43,6 +43,16 @@ def price_label(cents):
     return "Sem orçamento" if cents is None else f"{price_input(cents)} €"
 
 
+def compare_diff_label(cents, lowest):
+    if cents is None or lowest is None or cents == lowest:
+        return "—"
+    diff = cents - lowest
+    label = f"+{price_input(diff)} €"
+    if lowest == 0:
+        return label
+    return f"{label} · +{round(diff * 100 / lowest)}%"
+
+
 def card_summary(row, today):
     row.price_label = price_label(row.price_cents)
     row.follow_label, row.follow_tone = follow_up_label(row.follow_up_on, today)
@@ -52,7 +62,7 @@ def follow_up_label(day, today):
     if day is None:
         return "", ""
     if day < today:
-        return "Em atraso", "overdue"
+        return f"Em atraso · {day.strftime('%d/%m/%Y')}", "overdue"
     if day == today:
         return "Hoje", "today"
     return day.strftime("%d/%m/%Y"), ""
@@ -63,7 +73,11 @@ def search(rows, query):
         Q(name__icontains=query)
         | Q(contact__icontains=query)
         | Q(phone__icontains=query)
-    )
+        | Q(email__icontains=query)
+        | Q(locality__icontains=query)
+        | Q(nif__icontains=query)
+        | Q(labels__name__icontains=query)
+    ).distinct()
 
 
 def db_busy(error):
@@ -155,13 +169,43 @@ IMPORT_FIELDS = {
 }
 
 
-@require_POST
+MANUAL_FIELDS = (
+    "name",
+    "contact",
+    "phone",
+    "email",
+    "locality",
+    "nif",
+    "address",
+    "source_url",
+    "price_cents",
+    "follow_up_on",
+    "notes",
+)
+
+
+def manual_values(request):
+    values = {}
+    for field in MANUAL_FIELDS:
+        value = request.POST.get(f"manual-{field}", "").strip()
+        if value:
+            values[field] = value
+    return values
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
 @never_cache
 def import_racius(request):
+    if request.method != "POST":
+        return redirect("create")
+    manual = manual_values(request)
     racius_form = RaciusForm(request.POST)
     if not racius_form.is_valid():
         return render_create(
-            request, ContractorForm(creating=True), status=422, racius_form=racius_form
+            request,
+            ContractorForm(creating=True, initial=manual),
+            status=422,
+            racius_form=racius_form,
         )
     source = racius_form.cleaned_data["url"]
     try:
@@ -169,18 +213,21 @@ def import_racius(request):
     except RaciusError as error:
         return render_create(
             request,
-            ContractorForm(creating=True, initial={"source_url": source}),
+            ContractorForm(creating=True, initial={**manual, "source_url": source}),
             status=502,
             racius_form=racius_form,
             racius_error=str(error),
             duplicates=matching_contractors({"source_url": source}),
         )
+    merged = {**manual, **{key: value for key, value in values.items() if value}}
     return render_create(
         request,
-        ContractorForm(creating=True, initial=values),
+        ContractorForm(creating=True, initial={**values, **merged}),
         racius_form=racius_form,
         preview=True,
-        missing=[label for field, label in IMPORT_FIELDS.items() if not values[field]],
+        missing=[
+            label for field, label in IMPORT_FIELDS.items() if not merged.get(field)
+        ],
         duplicates=matching_contractors(values),
     )
 
@@ -382,8 +429,14 @@ def compare(request):
         else F("price_cents").asc(nulls_last=True)
     )
     rows = rows.order_by(price_sort, "name", "id")
+    # Iterating the queryset caches its results, so the template sees these same
+    # annotated objects (and rows.values_list() still runs its own query).
+    prices = [row.price_cents for row in rows if row.price_cents is not None]
+    lowest = min(prices) if prices else None
     for row in rows:
         row.price_label = price_label(row.price_cents)
+        row.cheapest = lowest is not None and row.price_cents == lowest
+        row.diff_label = compare_diff_label(row.price_cents, lowest)
     return render(
         request,
         "compare.html",

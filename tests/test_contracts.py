@@ -162,7 +162,7 @@ def test_return_uses_lisbon_day(client, monkeypatch, utc, today):
     page = client.get("/").content.decode()
     for hint in (
         "Voltar a contactar · Hoje",
-        "Voltar a contactar · Em atraso",
+        "Voltar a contactar · Em atraso · 01/01/2025",
         "Voltar a contactar · 01/01/2027",
     ):
         assert hint in page

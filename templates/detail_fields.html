@@ -2,10 +2,10 @@
   <section class="panel" aria-labelledby="details-title">
     <h2 id="details-title">Dados do empreiteiro</h2>
     {% if conflict %}<div class="notice error" role="alert" tabindex="-1"><strong>A ficha mudou noutra sessão.</strong> O rascunho continua no formulário. Reveja os valores antes de reaplicar. <a class="saved-values-link" href="#saved-values" data-saved-values-link>Ver valores guardados</a></div>{% endif %}
-    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
-    {% if form.errors %}<p class="notice error" role="alert">Corrija os campos assinalados.</p>{% endif %}
+    {% if error %}<p class="notice error" role="alert" tabindex="-1">{{ error }}</p>{% endif %}
+    {% if form.errors %}<p class="notice error" role="alert" tabindex="-1">Corrija os campos assinalados.</p>{% endif %}
     {% if duplicates %}
-      <div class="notice error" role="alert"><strong>Possível duplicado.</strong> Já existe uma ficha com este NIF ou link Racius. Abra a ficha existente ou corrija os campos abaixo.
+      <div class="notice error" role="alert" tabindex="-1"><strong>Possível duplicado.</strong> Já existe uma ficha com este NIF ou link Racius. Abra a ficha existente ou corrija os campos abaixo.
         <ul>{% for match in duplicates %}<li><a href="{% url 'detail' match.pk %}">{{ match.name }}</a></li>{% endfor %}</ul>
       </div>
     {% endif %}
@@ -54,7 +54,7 @@
     <section class="panel" id="historico" data-timeline aria-labelledby="history-title"><h2 id="history-title">Histórico</h2>
     {% if comment_error %}<p class="notice error" role="alert">{{ comment_error }}</p>{% endif %}
     <form method="post" action="{% url 'comment' contractor.pk %}#historico" data-comment>{% csrf_token %}{{ comment_form.text.label_tag }}{{ comment_form.text }}{{ comment_form.text.errors }}<button>Adicionar comentário</button></form>
-    {% if timeline %}<ol class="timeline">{% for entry in timeline %}<li><time datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:'d/m/Y · H:i:s' }}</time>{% if entry.text %}<strong>Comentário</strong><p>{{ entry.text }}</p>{% else %}<strong>{{ entry.label }}</strong><p>De {{ entry.before }} para {{ entry.after }}</p>{% endif %}</li>{% endfor %}</ol>{% else %}<p class="muted">Ainda não há comentários nem alterações.</p>{% endif %}
+    {% if timeline %}<ol class="timeline">{% for entry in timeline %}<li class="{% if entry.text %}entry-comment{% else %}entry-change{% endif %}"><time datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:'d/m/Y · H:i' }}</time>{% if entry.text %}<strong>Comentário</strong><p>{{ entry.text }}</p>{% else %}<strong>{{ entry.label }}</strong><p>De {{ entry.before }} para {{ entry.after }}</p>{% endif %}</li>{% endfor %}</ol>{% else %}<p class="muted">Ainda não há comentários nem alterações.</p>{% endif %}
     </section>
   </div>{% endif %}
 </div>

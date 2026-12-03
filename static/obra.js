@@ -28,6 +28,11 @@ function enableBoard(board) {
   board.querySelectorAll("[data-card]").forEach(prepareCard);
   document.querySelector("[data-board-help]").hidden = false;
   setupBoardNavigation(board, lanes, showLane);
+  board.addEventListener("focusin", event => {
+    const lane = event.target.closest("[data-lane]");
+    if (!lane || drag || board.scrollWidth <= board.clientWidth) return;
+    showLane(lane);
+  });
 
   function announce(message, {error = false, persistent = false} = {}) {
     clearTimeout(feedbackTimer);
@@ -47,6 +52,17 @@ function enableBoard(board) {
     const count = lane.querySelector(".cards").childElementCount;
     lane.querySelector(".count").textContent = count;
     lane.querySelector(".lane-empty").hidden = count !== 0;
+  }
+
+  function insertSorted(container, card) {
+    const name = node => node.querySelector("[data-open-ticket]").textContent.trim();
+    const mine = name(card);
+    const before = [...container.children].find(other => {
+      if (other === card) return false;
+      const order = mine.localeCompare(name(other), "pt", {sensitivity: "base"});
+      return order < 0 || (order === 0 && Number(card.dataset.card) < Number(other.dataset.card));
+    });
+    container.insertBefore(card, before || null);
   }
 
   async function move(card, target) {
@@ -69,7 +85,7 @@ function enableBoard(board) {
       const focused = document.activeElement === opener;
       form.elements.version.value = result.version;
       card.dataset.status = result.status;
-      target.querySelector(".cards").append(card);
+      insertSorted(target.querySelector(".cards"), card);
       refreshLane(previous);
       refreshLane(target);
       if (focused) opener.focus();
@@ -265,13 +281,10 @@ function enableBoard(board) {
     prepareCard(newCard);
     const previous = oldCard.closest("[data-lane]");
     const target = laneFor(newCard.dataset.status);
-    if (previous === target) oldCard.replaceWith(newCard);
-    else {
-      oldCard.remove();
-      target.querySelector(".cards").append(newCard);
-      refreshLane(previous);
-      refreshLane(target);
-    }
+    oldCard.remove();
+    insertSorted(target.querySelector(".cards"), newCard);
+    if (previous !== target) refreshLane(previous);
+    refreshLane(target);
     return newCard;
   });
   board.addEventListener("click", event => {
@@ -335,6 +348,11 @@ function setupTicket(replaceCard) {
     feedback.classList.toggle("error", error);
   }
 
+  async function busyText(response) {
+    if (response.ok || !response.headers.get("Content-Type")?.includes("text/plain")) return "";
+    return (await response.text()).trim();
+  }
+
   async function fragment(response) {
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     const result = page.querySelector("[data-ticket-fragment]");
@@ -356,14 +374,17 @@ function setupTicket(replaceCard) {
     announce("A carregar ficha…");
     try {
       const response = await fetch(url, {headers, signal: request.signal});
-      if (!response.ok) throw new Error("Ficha indisponível");
+      if (!response.ok) {
+        const busy = await busyText(response);
+        throw Object.assign(new Error(busy || "Ficha indisponível"), {busy: Boolean(busy)});
+      }
       const result = await fragment(response);
       if (request.signal.aborted) return;
       render(result);
       announce("");
-    } catch {
+    } catch (error) {
       if (request.signal.aborted) return;
-      announce("Não foi possível carregar a ficha.", true);
+      announce(error.busy ? error.message : "Não foi possível carregar a ficha.", true);
       const retry = document.createElement("button");
       retry.textContent = "Tentar novamente";
       retry.addEventListener("click", load);
@@ -416,6 +437,12 @@ function setupTicket(replaceCard) {
     announce("A guardar…");
     try {
       const response = await fetch(form.action, {method: "POST", headers, body});
+      const busy = await busyText(response);
+      if (busy) {
+        announce(busy, true);
+        scroll.scrollTop = 0;
+        return;
+      }
       const result = await fragment(response);
       if (isComment) {
         content.querySelector("[data-timeline]").replaceWith(result.querySelector("[data-timeline]"));
@@ -429,7 +456,7 @@ function setupTicket(replaceCard) {
         if (response.ok) card = replaceCard(card, result.querySelector("[data-card-update]").content.firstElementChild);
         else drafts.delete(content.querySelector("[data-edit]"));
         announce(response.ok ? "Ficha guardada." : "");
-        scroll.scrollTop = 0;
+        if (response.ok) scroll.scrollTop = 0;
       }
     } catch {
       announce("Não foi possível confirmar a gravação. Reveja os dados antes de repetir.", true);
@@ -438,10 +465,20 @@ function setupTicket(replaceCard) {
       saving = false;
       content.inert = false;
       close.disabled = false;
-      const focus = isComment ? content.querySelector("[data-comment] textarea") : content.querySelector("[role=alert][tabindex]") || close;
+      const failed = !isComment && (content.querySelector("[data-edit] [aria-invalid=true]") || content.querySelector(".notice.error[role=alert]"));
+      const focus = isComment ? content.querySelector("[data-comment] textarea") : failed || content.querySelector("[role=alert][tabindex]") || close;
       focus.focus({preventScroll: true});
+      if (failed && focus === failed) failed.scrollIntoView({block: "center"});
     }
   });
+
+  // With interactive-widget=resizes-content the keyboard shrinks the viewport; keep the focused field visible.
+  const keepFocusVisible = () => {
+    const field = document.activeElement;
+    if (dialog.open && field?.matches("input, select, textarea") && scroll.contains(field)) field.scrollIntoView({block: "center"});
+  };
+  window.addEventListener("resize", keepFocusVisible);
+  window.visualViewport?.addEventListener("resize", keepFocusVisible);
 
   return selected => {
     card = selected;
@@ -485,8 +522,21 @@ const importForm = document.querySelector("[data-import]");
 if (importForm) {
   const button = importForm.querySelector("button");
   const feedback = document.querySelector("[data-import-feedback]");
+  const manualFields = ["name", "contact", "phone", "email", "locality", "nif", "address", "source_url", "price_cents", "follow_up_on", "notes"];
   importForm.addEventListener("submit", event => {
     if (button.disabled) event.preventDefault();
+    importForm.querySelectorAll("[data-manual]").forEach(input => input.remove());
+    const createForm = document.querySelector("[data-edit]");
+    for (const name of manualFields) {
+      const field = createForm?.elements[name];
+      if (!field) continue;
+      const copy = document.createElement("input");
+      copy.type = "hidden";
+      copy.name = `manual-${name}`;
+      copy.value = field.value;
+      copy.dataset.manual = "";
+      importForm.append(copy);
+    }
     button.disabled = true;
     feedback.hidden = false;
   });
@@ -495,3 +545,6 @@ if (importForm) {
     feedback.hidden = true;
   });
 }
+
+document.querySelector(".import-panel [role=alert][tabindex], .import-panel [role=status][tabindex]")?.focus();
+document.querySelector("[data-edit] [aria-invalid=true]")?.focus();

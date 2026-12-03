@@ -4,7 +4,7 @@
 <header class="page-head board-heading"><h1>Empreiteiros</h1><a class="button primary" href="{% url 'create' %}" aria-label="Novo empreiteiro"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> <span>Novo<span class="new-full"> empreiteiro</span></span></a></header>
 <form class="board-search" method="get">
   <label class="sr-only" for="board-query">Pesquisar</label>
-  <input id="board-query" type="search" name="q" value="{{ query }}" placeholder="Nome, contacto ou telefone" enterkeyhint="search">
+  <input id="board-query" type="search" name="q" value="{{ query }}" placeholder="Nome, contacto, email, NIF ou label" enterkeyhint="search">
   {% if query %}<a class="icon-button" href="{% url 'board' %}" aria-label="Limpar pesquisa" title="Limpar pesquisa"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></a>{% endif %}
   <button class="icon-button" type="submit" aria-label="Pesquisar" title="Pesquisar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg></button>
 </form>
@@ -26,7 +26,7 @@
         {% include "card.html" %}
       {% endfor %}
     </div>
-    <p class="lane-empty" {% if column.rows %}hidden{% endif %}>{% if query %}Sem correspondências{% else %}Sem empreiteiros{% endif %}</p>
+    <p class="lane-empty{% if query %} is-search{% endif %}" {% if column.rows %}hidden{% endif %}>{% if query %}Sem correspondências{% else %}Sem empreiteiros{% endif %}</p>
   </div>
 </section>
 {% endfor %}
