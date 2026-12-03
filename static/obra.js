@@ -49,6 +49,17 @@ function enableBoard(board) {
     lane.querySelector(".lane-empty").hidden = count !== 0;
   }
 
+  function insertSorted(container, card) {
+    const name = node => node.querySelector("[data-open-ticket]").textContent.trim();
+    const mine = name(card);
+    const before = [...container.children].find(other => {
+      if (other === card) return false;
+      const order = mine.localeCompare(name(other), "pt", {sensitivity: "base"});
+      return order < 0 || (order === 0 && Number(card.dataset.card) < Number(other.dataset.card));
+    });
+    container.insertBefore(card, before || null);
+  }
+
   async function move(card, target) {
     const previous = card.closest("[data-lane]");
     if (!target || target === previous || card.hasAttribute("aria-busy")) return;
@@ -69,7 +80,7 @@ function enableBoard(board) {
       const focused = document.activeElement === opener;
       form.elements.version.value = result.version;
       card.dataset.status = result.status;
-      target.querySelector(".cards").append(card);
+      insertSorted(target.querySelector(".cards"), card);
       refreshLane(previous);
       refreshLane(target);
       if (focused) opener.focus();
@@ -265,13 +276,10 @@ function enableBoard(board) {
     prepareCard(newCard);
     const previous = oldCard.closest("[data-lane]");
     const target = laneFor(newCard.dataset.status);
-    if (previous === target) oldCard.replaceWith(newCard);
-    else {
-      oldCard.remove();
-      target.querySelector(".cards").append(newCard);
-      refreshLane(previous);
-      refreshLane(target);
-    }
+    oldCard.remove();
+    insertSorted(target.querySelector(".cards"), newCard);
+    if (previous !== target) refreshLane(previous);
+    refreshLane(target);
     return newCard;
   });
   board.addEventListener("click", event => {
@@ -335,6 +343,11 @@ function setupTicket(replaceCard) {
     feedback.classList.toggle("error", error);
   }
 
+  async function busyText(response) {
+    if (response.ok || !response.headers.get("Content-Type")?.includes("text/plain")) return "";
+    return (await response.text()).trim();
+  }
+
   async function fragment(response) {
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     const result = page.querySelector("[data-ticket-fragment]");
@@ -356,14 +369,17 @@ function setupTicket(replaceCard) {
     announce("A carregar ficha…");
     try {
       const response = await fetch(url, {headers, signal: request.signal});
-      if (!response.ok) throw new Error("Ficha indisponível");
+      if (!response.ok) {
+        const busy = await busyText(response);
+        throw Object.assign(new Error(busy || "Ficha indisponível"), {busy: Boolean(busy)});
+      }
       const result = await fragment(response);
       if (request.signal.aborted) return;
       render(result);
       announce("");
-    } catch {
+    } catch (error) {
       if (request.signal.aborted) return;
-      announce("Não foi possível carregar a ficha.", true);
+      announce(error.busy ? error.message : "Não foi possível carregar a ficha.", true);
       const retry = document.createElement("button");
       retry.textContent = "Tentar novamente";
       retry.addEventListener("click", load);
@@ -416,6 +432,12 @@ function setupTicket(replaceCard) {
     announce("A guardar…");
     try {
       const response = await fetch(form.action, {method: "POST", headers, body});
+      const busy = await busyText(response);
+      if (busy) {
+        announce(busy, true);
+        scroll.scrollTop = 0;
+        return;
+      }
       const result = await fragment(response);
       if (isComment) {
         content.querySelector("[data-timeline]").replaceWith(result.querySelector("[data-timeline]"));

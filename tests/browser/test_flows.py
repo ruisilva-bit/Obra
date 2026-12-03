@@ -637,3 +637,36 @@ def test_racius_invalid_url_keeps_manual_creation_in_dark_mode(browser, app):
             page.get_by_role("heading", name="Empresa adicionada manualmente")
         ).to_be_visible()
         expect(page.get_by_role("switch")).to_be_checked()
+
+
+def test_moved_card_keeps_alphabetical_order_and_busy_ticket_message(browser, app):
+    busy = "A base de dados está ocupada. Tente novamente daqui a instantes."
+    with browser.new_context(viewport={"width": 1440, "height": 900}) as context:
+        page = context.new_page()
+        for name in ("Alfa", "Charlie", "Bravo"):
+            create(page, app, name)
+        page.goto(app + "/")
+        target = page.locator('[data-lane="quote_requested"]')
+        for name in ("Alfa", "Charlie", "Bravo"):
+            opener = page.get_by_role("link", name=name, exact=True)
+            for key in ("Space", "ArrowRight", "ArrowRight", "Space"):
+                opener.press(key)
+            expect(target.get_by_role("link", name=name, exact=True)).to_be_visible()
+        names = target.locator("[data-open-ticket]")
+        expect(names).to_have_text(["Alfa", "Bravo", "Charlie"])
+
+        page.route(
+            "**/empreiteiros/**",
+            lambda route: (
+                route.fulfill(status=503, content_type="text/plain", body=busy)
+                if route.request.method == "POST"
+                else route.continue_()
+            ),
+        )
+        page.get_by_role("link", name="Bravo", exact=True).click()
+        ticket = page.get_by_role("dialog", name="Bravo")
+        field = ticket.get_by_label("Nome / empresa")
+        field.fill("Zulu")
+        ticket.get_by_role("button", name="Guardar").click()
+        expect(ticket.locator("[data-ticket-feedback]")).to_have_text(busy)
+        expect(field).to_have_value("Zulu")
