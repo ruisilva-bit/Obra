@@ -14,8 +14,8 @@
       <button type="submit">Carregar dados</button>
     </form>
     <p class="muted import-feedback" data-import-feedback role="status" hidden>A carregar dados da Racius…</p>
-    {% if racius_error %}<p class="notice error" role="alert">{{ racius_error }} Continue com o preenchimento manual abaixo.</p>{% endif %}
-    {% if preview %}<p class="notice" role="status"><strong>Dados carregados, ainda não guardados.</strong> Reveja-os antes de guardar.{% if missing %} Não encontrado: {{ missing|join:', ' }}.{% endif %}</p>{% endif %}
+    {% if racius_error %}<p class="notice error" role="alert" tabindex="-1">{{ racius_error }} Continue com o preenchimento manual abaixo.</p>{% endif %}
+    {% if preview %}<p class="notice" role="status" tabindex="-1"><strong>Dados carregados, ainda não guardados.</strong> Reveja-os antes de guardar.{% if missing %} Não encontrado: {{ missing|join:', ' }}.{% endif %}</p>{% endif %}
   </details>
 {% endif %}
 {% include "detail_fields.html" %}

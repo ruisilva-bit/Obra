@@ -28,6 +28,11 @@ function enableBoard(board) {
   board.querySelectorAll("[data-card]").forEach(prepareCard);
   document.querySelector("[data-board-help]").hidden = false;
   setupBoardNavigation(board, lanes, showLane);
+  board.addEventListener("focusin", event => {
+    const lane = event.target.closest("[data-lane]");
+    if (!lane || drag || board.scrollWidth <= board.clientWidth) return;
+    showLane(lane);
+  });
 
   function announce(message, {error = false, persistent = false} = {}) {
     clearTimeout(feedbackTimer);
@@ -451,7 +456,7 @@ function setupTicket(replaceCard) {
         if (response.ok) card = replaceCard(card, result.querySelector("[data-card-update]").content.firstElementChild);
         else drafts.delete(content.querySelector("[data-edit]"));
         announce(response.ok ? "Ficha guardada." : "");
-        scroll.scrollTop = 0;
+        if (response.ok) scroll.scrollTop = 0;
       }
     } catch {
       announce("Não foi possível confirmar a gravação. Reveja os dados antes de repetir.", true);
@@ -460,8 +465,10 @@ function setupTicket(replaceCard) {
       saving = false;
       content.inert = false;
       close.disabled = false;
-      const focus = isComment ? content.querySelector("[data-comment] textarea") : content.querySelector("[role=alert][tabindex]") || close;
+      const failed = !isComment && (content.querySelector("[data-edit] [aria-invalid=true]") || content.querySelector(".notice.error[role=alert]"));
+      const focus = isComment ? content.querySelector("[data-comment] textarea") : failed || content.querySelector("[role=alert][tabindex]") || close;
       focus.focus({preventScroll: true});
+      if (failed && focus === failed) failed.scrollIntoView({block: "center"});
     }
   });
 
@@ -507,8 +514,21 @@ const importForm = document.querySelector("[data-import]");
 if (importForm) {
   const button = importForm.querySelector("button");
   const feedback = document.querySelector("[data-import-feedback]");
+  const manualFields = ["name", "contact", "phone", "email", "locality", "nif", "address", "source_url", "price_cents", "follow_up_on", "notes"];
   importForm.addEventListener("submit", event => {
     if (button.disabled) event.preventDefault();
+    importForm.querySelectorAll("[data-manual]").forEach(input => input.remove());
+    const createForm = document.querySelector("[data-edit]");
+    for (const name of manualFields) {
+      const field = createForm?.elements[name];
+      if (!field) continue;
+      const copy = document.createElement("input");
+      copy.type = "hidden";
+      copy.name = `manual-${name}`;
+      copy.value = field.value;
+      copy.dataset.manual = "";
+      importForm.append(copy);
+    }
     button.disabled = true;
     feedback.hidden = false;
   });
@@ -517,3 +537,6 @@ if (importForm) {
     feedback.hidden = true;
   });
 }
+
+document.querySelector(".import-panel [role=alert][tabindex], .import-panel [role=status][tabindex]")?.focus();
+document.querySelector("[data-edit] [aria-invalid=true]")?.focus();

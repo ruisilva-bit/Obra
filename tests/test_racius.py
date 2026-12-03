@@ -315,7 +315,10 @@ def test_import_endpoint_respects_csrf_origin_and_input(client, monkeypatch):
     )
     url = reverse("import_racius")
     guarded = Client(enforce_csrf_checks=True)
-    assert guarded.get(url).status_code == 405
+    redirect = guarded.get(url)
+    assert (redirect.status_code, redirect.url) == (302, reverse("create"))
+    assert guarded.head(url).status_code == 302
+    assert client.put(url).status_code == 405
     assert guarded.post(url, {"url": SOURCE}).status_code == 403
     guarded.get(reverse("create"))
     data = {"url": SOURCE, "csrfmiddlewaretoken": guarded.cookies["csrftoken"].value}
@@ -326,3 +329,52 @@ def test_import_endpoint_respects_csrf_origin_and_input(client, monkeypatch):
         client.post(url, {"url": "https://other.invalid/empresa/"}).status_code == 422
     )
     assert not Contractor.objects.exists()
+
+
+@pytest.mark.django_db
+def test_failed_import_keeps_manual_values(client, monkeypatch):
+    def unavailable(source):
+        raise racius.RaciusError("Ficha indisponível.")
+
+    monkeypatch.setattr("contractors.views.fetch_company", unavailable)
+    response = client.post(
+        reverse("import_racius"),
+        {"url": SOURCE, "manual-name": "Feito à mão", "manual-phone": "912345678"},
+    )
+    form = response.context["form"]
+    assert (form["name"].value(), form["phone"].value()) == ("Feito à mão", "912345678")
+    assert form["source_url"].value() == SOURCE
+
+
+@pytest.mark.django_db
+def test_invalid_import_url_keeps_manual_values(client):
+    response = client.post(
+        reverse("import_racius"),
+        {"url": "https://other.invalid/x/", "manual-name": "Feito à mão"},
+    )
+    assert response.status_code == 422
+    assert response.context["form"]["name"].value() == "Feito à mão"
+
+
+@pytest.mark.django_db
+def test_successful_import_fills_only_empty_values_from_manual(
+    client, monkeypatch, profile
+):
+    def fixture_fetch(source):
+        return {**racius.parse_company(profile), "source_url": source}
+
+    monkeypatch.setattr("contractors.views.fetch_company", fixture_fetch)
+    response = client.post(
+        reverse("import_racius"),
+        {
+            "url": SOURCE,
+            "manual-name": "Nome manual",
+            "manual-phone": "912345678",
+            "manual-notes": "Nota manual",
+        },
+    )
+    form = response.context["form"]
+    assert form["name"].value() != "Nome manual"
+    assert form["phone"].value() == "912345678"
+    assert form["notes"].value() == "Nota manual"
+    assert form["nif"].value() == "999999990"

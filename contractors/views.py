@@ -169,13 +169,43 @@ IMPORT_FIELDS = {
 }
 
 
-@require_POST
+MANUAL_FIELDS = (
+    "name",
+    "contact",
+    "phone",
+    "email",
+    "locality",
+    "nif",
+    "address",
+    "source_url",
+    "price_cents",
+    "follow_up_on",
+    "notes",
+)
+
+
+def manual_values(request):
+    values = {}
+    for field in MANUAL_FIELDS:
+        value = request.POST.get(f"manual-{field}", "").strip()
+        if value:
+            values[field] = value
+    return values
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
 @never_cache
 def import_racius(request):
+    if request.method != "POST":
+        return redirect("create")
+    manual = manual_values(request)
     racius_form = RaciusForm(request.POST)
     if not racius_form.is_valid():
         return render_create(
-            request, ContractorForm(creating=True), status=422, racius_form=racius_form
+            request,
+            ContractorForm(creating=True, initial=manual),
+            status=422,
+            racius_form=racius_form,
         )
     source = racius_form.cleaned_data["url"]
     try:
@@ -183,18 +213,21 @@ def import_racius(request):
     except RaciusError as error:
         return render_create(
             request,
-            ContractorForm(creating=True, initial={"source_url": source}),
+            ContractorForm(creating=True, initial={**manual, "source_url": source}),
             status=502,
             racius_form=racius_form,
             racius_error=str(error),
             duplicates=matching_contractors({"source_url": source}),
         )
+    merged = {**manual, **{key: value for key, value in values.items() if value}}
     return render_create(
         request,
-        ContractorForm(creating=True, initial=values),
+        ContractorForm(creating=True, initial={**values, **merged}),
         racius_form=racius_form,
         preview=True,
-        missing=[label for field, label in IMPORT_FIELDS.items() if not values[field]],
+        missing=[
+            label for field, label in IMPORT_FIELDS.items() if not merged.get(field)
+        ],
         duplicates=matching_contractors(values),
     )
 

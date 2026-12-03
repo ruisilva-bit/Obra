@@ -670,3 +670,68 @@ def test_moved_card_keeps_alphabetical_order_and_busy_ticket_message(browser, ap
         ticket.get_by_role("button", name="Guardar").click()
         expect(ticket.locator("[data-ticket-feedback]")).to_have_text(busy)
         expect(field).to_have_value("Zulu")
+
+
+def test_keyboard_focus_reveals_clipped_lane(browser, app, tmp_path):
+    seed = Path(__file__).with_name("seed_board.py").read_text()
+    subprocess.run(
+        [sys.executable, "manage.py", "shell", "-c", seed],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "config.settings",
+            "OBRA_SETTINGS": "production",
+            "OBRA_SECRET_KEY": "synthetic-development-browser-fixture-not-a-production-key",
+            "OBRA_DB_PATH": str(tmp_path / "obra.sqlite3"),
+            "OBRA_ORIGIN": app,
+        },
+        check=True,
+    )
+    with browser.new_context(viewport={"width": 768, "height": 1024}) as context:
+        page = context.new_page()
+        page.goto(app + "/")
+        board = page.locator("[data-board]")
+        assert board.evaluate("el => el.scrollWidth > el.clientWidth")
+        expect(page.get_by_text("1 de 5", exact=True)).to_be_visible()
+        page.locator('[data-lane="discarded"] [data-open-ticket]').first.focus()
+        expect(page.get_by_text("5 de 5", exact=True)).to_be_visible()
+        assert board.evaluate("""el => {
+          const lane = el.querySelector('[data-lane="discarded"]').getBoundingClientRect();
+          const view = el.getBoundingClientRect();
+          return lane.left >= view.left - 1 && lane.right <= view.right + 1;
+        }""")
+
+
+def test_racius_failure_keeps_manual_values_and_focuses_notice(browser, app):
+    with browser.new_context(viewport={"width": 1024, "height": 800}) as context:
+        page = context.new_page()
+        page.goto(app + "/empreiteiros/novo/")
+        page.get_by_label("Nome / empresa").fill("Nome escrito à mão")
+        page.get_by_label("Telefone").fill("912345678")
+        page.get_by_label("Observações").fill("Nota manual")
+        page.get_by_text("Criar por link Racius", exact=True).click()
+        # Rejected before any network request, so CI never reaches racius.com.
+        page.get_by_label("Link da ficha Racius").fill("https://example.com/x")
+        page.get_by_role("button", name="Carregar dados").click()
+        expect(page.locator(".import-panel .errorlist")).to_be_visible()
+        expect(page.get_by_label("Nome / empresa")).to_have_value("Nome escrito à mão")
+        expect(page.get_by_label("Telefone")).to_have_value("912345678")
+        expect(page.get_by_label("Observações")).to_have_value("Nota manual")
+        page.goto(app + "/empreiteiros/novo/racius/")
+        assert page.url == app + "/empreiteiros/novo/"
+
+
+def test_failed_save_focuses_invalid_field(browser, app):
+    with browser.new_context(viewport={"width": 1280, "height": 800}) as context:
+        page = context.new_page()
+        detail = create(page, app, "Foco após erro")
+        page.goto(app + "/")
+        page.get_by_role("link", name="Foco após erro", exact=True).click()
+        ticket = page.get_by_role("dialog")
+        ticket.get_by_label("NIF").fill("abc")
+        ticket.get_by_role("button", name="Guardar").click()
+        expect(ticket.get_by_label("NIF")).to_be_focused()
+        page.goto(detail)
+        page.get_by_label("NIF").fill("abc")
+        page.get_by_role("button", name="Guardar").click()
+        expect(page.get_by_label("NIF")).to_be_focused()
