@@ -335,5 +335,8 @@
   th[aria-sort] { padding-right: 1.25rem; }
   tbody tr:nth-child(even) :is(td, th) { background: var(--ground); }
   tbody tr:last-child :is(td, th) { border-bottom: 0; }
+  td.diff { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  tr.cheapest td.amount { color: var(--today); }
+  .badge-cheapest { display: inline-block; font-size: .6875rem; border: 1px solid currentColor; border-radius: .35rem; padding: .05rem .35rem; margin-left: .35rem; vertical-align: middle; white-space: nowrap; }
   .sr-only { clip-path: inset(50%); position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 }

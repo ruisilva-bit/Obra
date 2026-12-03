@@ -43,6 +43,16 @@ def price_label(cents):
     return "Sem orçamento" if cents is None else f"{price_input(cents)} €"
 
 
+def compare_diff_label(cents, lowest):
+    if cents is None or lowest is None or cents == lowest:
+        return "—"
+    diff = cents - lowest
+    label = f"+{price_input(diff)} €"
+    if lowest == 0:
+        return label
+    return f"{label} · +{round(diff * 100 / lowest)}%"
+
+
 def card_summary(row, today):
     row.price_label = price_label(row.price_cents)
     row.follow_label, row.follow_tone = follow_up_label(row.follow_up_on, today)
@@ -386,8 +396,14 @@ def compare(request):
         else F("price_cents").asc(nulls_last=True)
     )
     rows = rows.order_by(price_sort, "name", "id")
+    # Iterating the queryset caches its results, so the template sees these same
+    # annotated objects (and rows.values_list() still runs its own query).
+    prices = [row.price_cents for row in rows if row.price_cents is not None]
+    lowest = min(prices) if prices else None
     for row in rows:
         row.price_label = price_label(row.price_cents)
+        row.cheapest = lowest is not None and row.price_cents == lowest
+        row.diff_label = compare_diff_label(row.price_cents, lowest)
     return render(
         request,
         "compare.html",
