@@ -52,7 +52,7 @@ def follow_up_label(day, today):
     if day is None:
         return "", ""
     if day < today:
-        return "Em atraso", "overdue"
+        return f"Em atraso · {day.strftime('%d/%m/%Y')}", "overdue"
     if day == today:
         return "Hoje", "today"
     return day.strftime("%d/%m/%Y"), ""
@@ -63,7 +63,11 @@ def search(rows, query):
         Q(name__icontains=query)
         | Q(contact__icontains=query)
         | Q(phone__icontains=query)
-    )
+        | Q(email__icontains=query)
+        | Q(locality__icontains=query)
+        | Q(nif__icontains=query)
+        | Q(labels__name__icontains=query)
+    ).distinct()
 
 
 def db_busy(error):
