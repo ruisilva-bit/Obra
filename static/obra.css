@@ -137,7 +137,7 @@
   .toolbar a { display: inline-flex; align-items: center; min-height: var(--target); }
   .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
   .details-form, .form-section { display: grid; gap: 1rem; }
-  .form-section { grid-template-columns: minmax(0, 1fr); }
+  .form-section { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1rem; }
   .actions a { display: inline-flex; align-items: center; min-height: var(--target); }
   @media (max-width: 33rem) {
@@ -259,6 +259,7 @@
   .feedback:not(:empty), .notice { margin-bottom: .9rem; padding: .65rem .85rem; border: 1px solid var(--notice-line); background: var(--notice); border-radius: var(--radius); font-size: .875rem; }
   [data-feedback]:not(:empty) { position: fixed; z-index: 2; inset: auto max(var(--gutter), env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) auto; max-width: min(28rem, calc(100% - 2 * var(--gutter))); margin: 0; box-shadow: 0 3px 12px var(--shadow); pointer-events: none; }
   .feedback.error, .notice.error { background: var(--error); border-color: var(--error-line); color: var(--danger); }
+  .notice ul a { display: inline-flex; align-items: center; min-height: var(--target); }
   .saved-values-link { display: flex; align-items: center; min-height: var(--target); width: fit-content; color: inherit; font-weight: 650; }
   #saved-values { scroll-margin-block: .5rem; }
   .field-link { display: inline-flex; align-items: center; min-height: var(--target); font-size: .875rem; overflow-wrap: anywhere; }
@@ -330,6 +331,8 @@
   td:nth-child(2) { min-width: 12rem; overflow-wrap: anywhere; }
   td:nth-child(3) { min-width: 10rem; }
   td.notes { min-width: 14rem; }
+  tbody th, tbody td { vertical-align: top; }
+  .notes-clip { max-width: 28rem; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   th[aria-sort], td.amount { text-align: right; }
   td.amount { padding-right: 1.25rem; }
   th[aria-sort] { padding-right: 1.25rem; }
