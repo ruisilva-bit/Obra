@@ -735,3 +735,44 @@ def test_failed_save_focuses_invalid_field(browser, app):
         page.get_by_label("NIF").fill("abc")
         page.get_by_role("button", name="Guardar").click()
         expect(page.get_by_label("NIF")).to_be_focused()
+
+
+MOBILE_SCAN = """() => {
+  const fields = [...document.querySelectorAll(
+    "input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea"
+  )].filter(el => el.getClientRects().length);
+  return {
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    small: fields
+      .filter(el => parseFloat(getComputedStyle(el).fontSize) < 16)
+      .map(el => el.name || el.id),
+  };
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_mobile_360_no_overflow_and_inputs_do_not_zoom(browser, app, scheme):
+    with browser.new_context(
+        viewport={"width": 360, "height": 740},
+        color_scheme=scheme,
+        has_touch=True,
+        is_mobile=True,
+    ) as context:
+        page = context.new_page()
+        url = create(page, app, "Construções e Reabilitações de Edifícios " * 3)
+        page.goto(app + "/")
+        scans = {"board": page.evaluate(MOBILE_SCAN)}
+        page.get_by_role("link", name="Construções", exact=False).first.tap()
+        expect(page.get_by_role("dialog")).to_be_visible()
+        scans["ticket"] = page.evaluate(MOBILE_SCAN)
+        page.get_by_role("button", name="Fechar ficha").tap()
+        for name, path in [
+            ("create", "/empreiteiros/novo/"),
+            ("detail", url.removeprefix(app)),
+            ("compare", "/comparar/"),
+        ]:
+            page.goto(app + path)
+            scans[name] = page.evaluate(MOBILE_SCAN)
+        for name, scan in scans.items():
+            assert scan["overflow"] <= 0, (name, scan)
+            assert not scan["small"], (name, scan)

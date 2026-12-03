@@ -472,6 +472,14 @@ function setupTicket(replaceCard) {
     }
   });
 
+  // With interactive-widget=resizes-content the keyboard shrinks the viewport; keep the focused field visible.
+  const keepFocusVisible = () => {
+    const field = document.activeElement;
+    if (dialog.open && field?.matches("input, select, textarea") && scroll.contains(field)) field.scrollIntoView({block: "center"});
+  };
+  window.addEventListener("resize", keepFocusVisible);
+  window.visualViewport?.addEventListener("resize", keepFocusVisible);
+
   return selected => {
     card = selected;
     const opener = card.querySelector("[data-open-ticket]");
