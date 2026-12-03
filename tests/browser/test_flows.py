@@ -550,7 +550,7 @@ def test_labels_contacts_and_theme(browser, app, width):
         chips = card.locator(".label-chip")
         expect(chips).to_have_text(["Prioridade", "Visita"])
         assert card.locator(".card-labels").evaluate(
-            "el => Math.abs(el.getBoundingClientRect().right - el.lastElementChild.getBoundingClientRect().right) < 1"
+            "el => Math.abs(el.getBoundingClientRect().left - el.firstElementChild.getBoundingClientRect().left) < 1"
         )
         assert page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth"
