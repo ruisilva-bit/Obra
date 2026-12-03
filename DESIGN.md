@@ -15,3 +15,13 @@ No rato, arraste pelo cartão. No toque, mantenha premido para levantar; deslize
 O diálogo a meia largura no desktop transforma-se num ecrã completo no telemóvel. O cabeçalho fica fora da zona de scroll. Identificação, orçamento, labels e histórico têm secções próprias. As ações continuam a fazer parte do fluxo do formulário. A grelha de comparação tem scroll local com o nome e os cabeçalhos fixos. A importação Racius é opcional e apresenta os dados para revisão antes de os guardar.
 
 [Padrões e referências do quadro](docs/ui-direction.md).
+
+## Refinamento visual
+
+- Cada coluna tem uma barra de fase no topo (`--state`), além do ponto de cor. A contagem é uma pílula com texto `--ink` e contorno de controlo, mais legível que o cinzento anterior.
+- Cartão: nome, preço a 1,25 rem com peso 750, contacto em tom secundário. Ao pairar, o cartão ganha uma sombra (`--shadow-lift`, com variante escura); não há deslocamento. A coluna de destino do arrasto usa contorno tracejado de 3 px, fundo `--notice` e halo.
+- Colunas vazias mostram "Sem empreiteiros" com a dica "Arraste um cartão para aqui." (CSS, só fora de pesquisa; a classe `is-search` suprime-a). O total do quadro não foi adicionado: exigiria somar no template ou alterar Python.
+- Histórico: trilho vertical com marcador por entrada. Comentários são caixas com marcador cheio e título a azul de ação; alterações de estado ou preço ficam sem caixa, com marcador oco e texto secundário. As datas deixam de mostrar segundos.
+- Botões e campos têm estados de pairar, ativo, foco e desativado coerentes. As transições (120-160 ms) só existem com `prefers-reduced-motion: no-preference`.
+- A coluna do preço na comparação alinha à direita, cabeçalho incluído.
+- Cores novas derivam de variáveis que já têm variante escura, por isso mantêm contraste AA nos dois temas.

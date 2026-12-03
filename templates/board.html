@@ -26,7 +26,7 @@
         {% include "card.html" %}
       {% endfor %}
     </div>
-    <p class="lane-empty" {% if column.rows %}hidden{% endif %}>{% if query %}Sem correspondências{% else %}Sem empreiteiros{% endif %}</p>
+    <p class="lane-empty{% if query %} is-search{% endif %}" {% if column.rows %}hidden{% endif %}>{% if query %}Sem correspondências{% else %}Sem empreiteiros{% endif %}</p>
   </div>
 </section>
 {% endfor %}

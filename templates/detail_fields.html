@@ -54,7 +54,7 @@
     <section class="panel" id="historico" data-timeline aria-labelledby="history-title"><h2 id="history-title">Histórico</h2>
     {% if comment_error %}<p class="notice error" role="alert">{{ comment_error }}</p>{% endif %}
     <form method="post" action="{% url 'comment' contractor.pk %}#historico" data-comment>{% csrf_token %}{{ comment_form.text.label_tag }}{{ comment_form.text }}{{ comment_form.text.errors }}<button>Adicionar comentário</button></form>
-    {% if timeline %}<ol class="timeline">{% for entry in timeline %}<li><time datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:'d/m/Y · H:i:s' }}</time>{% if entry.text %}<strong>Comentário</strong><p>{{ entry.text }}</p>{% else %}<strong>{{ entry.label }}</strong><p>De {{ entry.before }} para {{ entry.after }}</p>{% endif %}</li>{% endfor %}</ol>{% else %}<p class="muted">Ainda não há comentários nem alterações.</p>{% endif %}
+    {% if timeline %}<ol class="timeline">{% for entry in timeline %}<li class="{% if entry.text %}entry-comment{% else %}entry-change{% endif %}"><time datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:'d/m/Y · H:i' }}</time>{% if entry.text %}<strong>Comentário</strong><p>{{ entry.text }}</p>{% else %}<strong>{{ entry.label }}</strong><p>De {{ entry.before }} para {{ entry.after }}</p>{% endif %}</li>{% endfor %}</ol>{% else %}<p class="muted">Ainda não há comentários nem alterações.</p>{% endif %}
     </section>
   </div>{% endif %}
 </div>
