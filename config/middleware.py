@@ -5,8 +5,23 @@ from django.core.exceptions import DisallowedHost
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 
 
+def is_local_healthcheck(request):
+    """Exceção estreita: GET/HEAD a /healthz, vindo do loopback, com Host loopback.
+
+    Usa apenas REMOTE_ADDR; X-Forwarded-For nunca é considerado.
+    """
+    return (
+        request.method in {"GET", "HEAD"}
+        and request.path_info == settings.HEALTHCHECK_PATH
+        and request.META.get("REMOTE_ADDR") == "127.0.0.1"
+        and request.META.get("HTTP_HOST") in settings.HEALTHCHECK_HOSTS
+    )
+
+
 def trust_boundary(get_response):
     def middleware(request):
+        if is_local_healthcheck(request):
+            return get_response(request)
         try:
             host = request.get_host()
         except DisallowedHost:
@@ -17,7 +32,7 @@ def trust_boundary(get_response):
             peer = IPv4Address(request.META.get("REMOTE_ADDR", ""))
         except ValueError:
             return HttpResponseForbidden("Endereço de cliente inválido.")
-        if peer not in settings.CLIENT_NET:
+        if not any(peer in net for net in settings.CLIENT_NETS):
             return HttpResponseForbidden("Cliente fora da rede autorizada.")
         if request.method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
             origin = request.headers.get("Origin")

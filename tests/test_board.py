@@ -35,7 +35,7 @@ def test_mutation_requires_csrf_and_canonical_origin():
 
 
 def test_peer_boundary_does_not_trust_forwarded_address(settings):
-    settings.CLIENT_NET = IPv4Network("192.168.1.0/24")
+    settings.CLIENT_NETS = (IPv4Network("192.168.1.0/24"),)
     client = Client()
     assert client.get("/healthz", REMOTE_ADDR="192.168.1.40").status_code == 200
     assert (
