@@ -30,6 +30,23 @@ sudo bash scripts/restore.sh --file "${OBRA_BACKUP_FILE:?Defina o diretório sna
 
 Faça `git fetch origin` e reveja o novo SHA e os scripts antes da atualização. O restauro pede confirmação e guarda o estado atual antes de o substituir. Consulte [operações](docs/operations.md) para falhas, recuperação emparelhada e remoção.
 
+## Docker / Coolify
+
+A app também corre em contentor (Railpack no Coolify), com Gunicorn a escutar em `0.0.0.0:3000`. Configure as variáveis de ambiente:
+
+| Variável | Exemplo | Notas |
+| --- | --- | --- |
+| `OBRA_SETTINGS` | `production` | |
+| `OBRA_SECRET_KEY` | (aleatória, 48+ caracteres) | Guarde como segredo do Coolify. |
+| `OBRA_ORIGIN` | `http://192.168.100.218:3000` | Origem exata (esquema, IP e porta) que os browsers usam. |
+| `OBRA_BIND` / `OBRA_PORT` | `0.0.0.0` / `3000` | Lidas por `config/gunicorn.py`. |
+| `OBRA_DB_PATH` | `/data/obra.sqlite3` | Monte um volume persistente em `/data`. |
+| `OBRA_CLIENT_NET` | `192.168.100.0/24,10.0.1.0/24` | Redes IPv4 autorizadas, separadas por vírgulas. |
+
+`OBRA_CLIENT_NET` aceita uma ou várias redes CIDR (uma única rede continua válida). Entradas vazias, redes inválidas, com bits de host (`192.168.1.5/24`), IPv6 ou `0.0.0.0/0` fazem a app recusar arrancar. Num contentor, o par visto pela app é o gateway da rede Docker, por isso inclua a sub-rede Docker (por exemplo `10.0.1.0/24`) além da LAN dos clientes. `X-Forwarded-For` **nunca** é usado: só conta o endereço do socket.
+
+**Healthcheck:** configure o Coolify para `GET http://127.0.0.1:3000/healthz` (resposta `200` `ok`). Existe uma exceção estreita que dispensa a verificação de rede e de origem apenas quando: o método é `GET` ou `HEAD`, o caminho é exatamente `/healthz`, o par do socket é `127.0.0.1` e o `Host` é `127.0.0.1` ou `127.0.0.1:<porta de OBRA_ORIGIN>`. Qualquer outra rota, método ou `Host` continua sujeito às regras normais (Host, rede, Origin, CSRF e modo de manutenção). A resposta não expõe detalhes internos.
+
 ## Utilizar
 
 - **Quadro:** pesquise por nome, contacto ou telefone. No telemóvel, deslize entre colunas ou use as setas junto ao contador.

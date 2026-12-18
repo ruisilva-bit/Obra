@@ -3,6 +3,8 @@ from ipaddress import IPv4Network
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .networks import parse_client_nets
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 MODE = os.environ.get("OBRA_SETTINGS", "development")
 if MODE not in {"development", "production", "test"}:
@@ -32,11 +34,14 @@ if (
     or origin.hostname.startswith(".")
 ):
     raise ValueError("OBRA_ORIGIN deve ser uma origem HTTP explícita")
-ALLOWED_HOSTS = [origin.hostname]
+# 127.0.0.1 só é aceite no Host para o healthcheck local (ver config.middleware).
+ALLOWED_HOSTS = list(dict.fromkeys([origin.hostname, "127.0.0.1"]))
+HEALTHCHECK_PATH = "/healthz"
+HEALTHCHECK_HOSTS = frozenset({"127.0.0.1", f"127.0.0.1:{origin.port or 80}"})
 if MODE == "production" and origin.hostname != "127.0.0.1":
-    CLIENT_NET = IPv4Network(os.environ["OBRA_CLIENT_NET"])
+    CLIENT_NETS = parse_client_nets(os.environ["OBRA_CLIENT_NET"])
 else:
-    CLIENT_NET = IPv4Network("127.0.0.0/8")
+    CLIENT_NETS = (IPv4Network("127.0.0.0/8"),)
 ROOT_URLCONF = "config.urls"
 INSTALLED_APPS = ["django.contrib.staticfiles", "contractors"]
 MIDDLEWARE = [
